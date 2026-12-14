@@ -115,6 +115,27 @@ committing re-checks that `HEAD` and the SHA-256 of `git diff --cached --binary`
 still match what was approved after the final Codex review. Any drift is
 refused and the stale approval is invalidated.
 
+### Documentation-only commits
+
+A change that is only documentation does not need a review:
+
+```bash
+scripts/commit-reviewed.sh --docs-only -m "docs: describe the retry policy"
+```
+
+This commits without Codex review and without an approval, but only when every
+staged file is a regular, non-executable `*.md`, `*.markdown`, `*.rst` or
+`*.adoc` file. If anything else is staged, it lists those files and commits
+nothing. `/qg:gate` takes this path by itself when a task changed documentation
+only.
+
+Markdown that instructs an agent is treated as code and always needs the full
+gate: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md`, and any file under a
+dot-directory (`.claude/`, `.github/`) or under `skills/`, `commands/` or
+`agents/`. Renames are checked as a deletion plus an addition, so renaming a
+code file to `README.md` is refused. Symlinks, executable files and submodule
+changes are refused whatever their name.
+
 ## Seeing it work
 
 A Codex review is one long blocking call, so the gate reports progress
@@ -251,12 +272,13 @@ tests/verify.sh
 Run it from a clone, or from the marketplace copy at
 `~/.claude/plugins/marketplaces/quality-gate/`.
 
-Runs ~186 checks in throwaway repositories and deletes them afterwards; it never
+Runs ~221 checks in throwaway repositories and deletes them afterwards; it never
 touches a real repository. Codex is stubbed for the invocation tests, so the
 suite needs no network, no tokens, and finishes in seconds. It covers the
 default-OFF contract, hook allow/deny decisions, marker invisibility to
-`git status`, approval drift and HEAD drift refusal, worktree independence, and
-the argument assembly of all three review modes.
+`git status`, approval drift and HEAD drift refusal, the documentation-only
+commit path, worktree independence, and the argument assembly of all three
+review modes.
 
 ## Layout
 
