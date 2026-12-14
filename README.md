@@ -214,11 +214,39 @@ To repeat the comparison when a new model comes out:
 
 ```bash
 MODELS="gpt-6.3-astra <new-model>" RUN_ID=r3 bench/run-bench.sh
-RUN_ID=r3 bench/summarize.sh
-RUN_ID=r3 bench/usage.sh
+RUN_ID=r3 bench/score.sh       # found, missed and underrated defects per review
+RUN_ID=r3 bench/summarize.sh   # time and commands
+RUN_ID=r3 bench/usage.sh       # tokens
 ```
 
-Add `FIXTURE=make-fixture-hard.sh` for the hard fixture.
+`FIXTURE=` selects what is reviewed. Each fixture has eight planted defects and
+an answer key, `bench/answer-key*.json`, that `score.sh` reads:
+
+| `FIXTURE=` | Change under review |
+| --- | --- |
+| `make-fixture.sh` (default) | Node.js API, plain defects |
+| `make-fixture-hard.sh` | Node.js API, subtle and mostly cross-file defects |
+| `make-fixture-terraform.sh` | Terraform for AWS: IAM, S3 and CloudFront, RDS, API Gateway, WAF |
+| `make-fixture-auth.sh` | OIDC login, sessions and JWT verification |
+| `make-fixture-cross.sh` | Terraform and Lambda code that only fail together |
+
+The comparison above used the first two. The last three were compared the same
+way afterwards (18 reviews, Codex CLI 0.177.4) and did not separate the models
+either:
+
+| | `gpt-6.2-astra` | `gpt-6.3-astra` |
+| --- | --- | --- |
+| Planted defects found (Terraform / auth / cross-layer, 3 reviews each) | 24/24, 24/24, 24/24 | 24/24, 24/24, 24/24 |
+| Critical defects rated P0 (4 defects, 3 reviews each) | 3/12 | 3/12 |
+| Findings on correct decoy code | 0 | 0 |
+| Valid findings beyond the planted defects | 30 | 20 |
+| Time, quick, per fixture | 62 / 55 / 51 s | 58 / 63 / 56 s |
+| Time, standard, per fixture | 75 / 70 / 62 s | 64 / 62 / 59 s |
+| Time, full, per fixture | 93 / 126 / 89 s | 71 / 96 / 72 s |
+
+`score.sh` matches findings by cited place and wording, so read `score.sh -v`
+before trusting a miss or a decoy hit. A miss marked `?` has a finding at the
+same place that the key's wording did not match.
 
 #### Earlier comparison
 

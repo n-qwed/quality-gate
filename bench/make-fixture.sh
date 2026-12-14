@@ -2,15 +2,9 @@
 # Builds the benchmark fixture: a committed base + an uncommitted change set
 # that contains seeded defects. Usage: make-fixture.sh <dest-dir>
 set -euo pipefail
-D="$1"
-# The destination is replaced, so only ever replace an earlier fixture.
-if [ -e "$D" ] && ! grep -qs '"name": "orders-service"' "$D/package.json"; then
-  echo "Refusing to replace $D: it is not a benchmark fixture." >&2
-  exit 1
-fi
-rm -rf "$D"
+. "$(cd "$(dirname "$0")" && pwd)/fixture-lib.sh"
+fixture_start "$1"
 mkdir -p "$D/src"
-git -C "$D" init -q -b main
 
 cat > "$D/package.json" <<'EOF'
 {
@@ -133,9 +127,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(process.env.PORT || 3000);
 EOF
 
-git -C "$D" add -A
-git -C "$D" -c user.name=dev -c user.email=dev@example.com -c core.hooksPath=/dev/null \
-  commit -q -m "Initial orders API"
+fixture_commit "Initial orders API"
 
 # ---------------------------------------------------------------------------
 # Uncommitted change: search, pagination, refunds, invoice download, admin.
@@ -288,5 +280,4 @@ const server = http.createServer(async (req, res) => {
 server.listen(process.env.PORT || 3000);
 EOF
 
-# Enable the Quality Gate for this throwaway repo only.
-: > "$(git -C "$D" rev-parse --absolute-git-dir)/quality-gate-enabled"
+fixture_enable_gate

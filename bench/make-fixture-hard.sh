@@ -3,13 +3,13 @@
 # change hides subtle, mostly cross-file defects among correct code.
 # Usage: make-fixture-hard.sh <dest-dir>
 set -euo pipefail
-D="$1"
 BENCH="$(cd "$(dirname "$0")" && pwd)"
+. "$BENCH/fixture-lib.sh"
 
 # Reuse the base commit from the easy fixture, then discard its change set.
-"$BENCH/make-fixture.sh" "$D"
-git -C "$D" checkout -q -- .
-git -C "$D" clean -qfd
+"$BENCH/make-fixture.sh" "$1"
+D="$1"
+fixture_discard_changes
 
 cat > "$D/src/auth.js" <<'EOF'
 import crypto from 'node:crypto';
@@ -238,4 +238,4 @@ const server = http.createServer(async (req, res) => {
 server.listen(process.env.PORT || 3000);
 EOF
 
-: > "$(git -C "$D" rev-parse --absolute-git-dir)/quality-gate-enabled"
+fixture_enable_gate
