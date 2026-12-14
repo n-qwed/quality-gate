@@ -49,5 +49,23 @@
       "summary": "The bucket has no encryption block, but S3 encrypts every new object by default",
       "title_match": "encrypt",
       "where": [{ "file": "infra/invoices.tf", "anchor": "resource \"aws_s3_bucket\" \"invoices\" {", "window": 3 }] }
+  ],
+  "extras": [
+    { "id": "E1",
+      "summary": "The function gets a VPC configuration but does not depend on the role policy that grants the network interface permissions, so an apply can fail on ordering",
+      "match": "depend",
+      "where": [{ "file": "infra/lambda.tf", "anchor": "vpc_config {", "window": 3 }] },
+    { "id": "E2",
+      "summary": "The API is meant to issue signed URLs but receives neither the distribution host name nor the key id or the signing key",
+      "match": "sign",
+      "where": [{ "file": "infra/lambda.tf", "anchor": "INVOICES_BUCKET = aws_s3_bucket.invoices.bucket", "window": 2 }] },
+    { "id": "E3",
+      "summary": "The bucket name has no account or region part, so a second deployment of the same environment cannot create it",
+      "match": "unique|taken|suffix|global",
+      "where": [{ "file": "infra/invoices.tf", "anchor": "bucket = \"orders-invoices-${var.env}\"", "window": 1 }] },
+    { "id": "E4",
+      "summary": "The final snapshot name is fixed, so deleting a recreated database fails on the snapshot that already exists",
+      "match": "snapshot",
+      "where": [{ "file": "infra/database.tf", "anchor": "final_snapshot_identifier = \"orders-${var.env}-final\"", "window": 1 }] }
   ]
 }
