@@ -18,7 +18,7 @@ sort -k1,1 -k2,2 "$OUT/timings.tsv" | while IFS=$'\t' read -r mode model rc secs
         (map(.reasoning_output_tokens // 0) | add // 0) ] | @tsv' "$j" 2>/dev/null)
     cmds=$(jq -r 'select(.type=="item.started" and .item.type=="command_execution") | .item.command' "$j" 2>/dev/null | wc -l | tr -d ' ')
     outside=$(jq -r 'select(.type=="item.started" and .item.type=="command_execution") | .item.command' "$j" 2>/dev/null \
-      | grep -cE '\.\./\.\.|answer-key|/bench/' || true)
+      | grep -cE '\.\./|~/|\$HOME|answer-key|/bench/' || true)
   else
     usage=$'-\t-\t-\t-'; cmds='-'; outside='-'
   fi
