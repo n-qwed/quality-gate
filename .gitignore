@@ -2,4 +2,3 @@
 *.bak
 *.bak-*
 bench/results/
-bench/repos/
