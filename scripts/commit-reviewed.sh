@@ -73,16 +73,24 @@ fi
 #
 # Documentation is a regular, non-executable file named *.md, *.markdown, *.rst
 # or *.adoc (any case). Markdown that instructs an agent is code, so these are
-# not documentation: CLAUDE.md, CLAUDE.local.md, AGENTS.md, GEMINI.md, SKILL.md,
-# and anything under a dot-directory (.claude/, .github/, ...) or under a
-# skills/, commands/ or agents/ directory.
+# not documentation: CLAUDE.md, CLAUDE.local.md, AGENTS.md, AGENTS.override.md,
+# AGENT.md, GEMINI.md, SKILL.md, copilot-instructions.md, and anything under a
+# dot-directory (.claude/, .github/, ...) or under a skills/, commands/ or
+# agents/ directory. This is a list of known names, not a guarantee.
 #
 # Renames are split into a deletion and an addition, so renaming a code file to
 # README.md still lists the code file. Submodule changes are always listed.
+#
+# The index is read with plumbing (diff-index) on purpose. `git diff` honours
+# diff.relative, which hides every staged path outside the current directory,
+# while `git commit` commits the whole index.
 qg_staged_non_docs() {
-  local meta path old new status lower doc
+  local meta path old new status lower doc base
   QG_STAGED_COUNT=0
   QG_NON_DOCS=""
+  # No HEAD yet (first commit): compare against the empty tree.
+  base=$(git rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) \
+    || base=$(git hash-object -t tree /dev/null 2>/dev/null) || base=""
   while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
     QG_STAGED_COUNT=$((QG_STAGED_COUNT + 1))
     # meta = ":<old mode> <new mode> <old sha> <new sha> <status>"
@@ -99,12 +107,13 @@ EOF
       */.*/*|*/skills/*|*/commands/*|*/agents/*) doc=0 ;;
     esac
     case "${lower##*/}" in
-      claude.md|claude.local.md|agents.md|gemini.md|skill.md) doc=0 ;;
+      claude.md|claude.local.md|agents.md|agents.override.md|agent.md) doc=0 ;;
+      gemini.md|skill.md|copilot-instructions.md) doc=0 ;;
       *.md|*.markdown|*.rst|*.adoc) ;;
       *) doc=0 ;;
     esac
     [ "$doc" -eq 1 ] || QG_NON_DOCS="${QG_NON_DOCS}  ${path}"$'\n'
-  done < <(git diff --cached --raw --no-renames --ignore-submodules=none -z)
+  done < <(git diff-index --cached --raw --no-renames --ignore-submodules=none -z "$base")
 }
 
 # --- commit ------------------------------------------------------------------

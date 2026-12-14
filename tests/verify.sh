@@ -242,7 +242,7 @@ docs_refused() {
   chk "$1 -> nothing committed" "$(git rev-list --count HEAD)" "$before"
 }
 # back to a clean index and working tree (throwaway repo only)
-docs_reset() { git reset -q; git checkout -q -- .; rm -rf README.md docs skills .github CLAUDE.md link.md run.md app.md; }
+docs_reset() { git reset -q; rm -rf README.md docs skills .github CLAUDE.md AGENTS.override.md link.md run.md app.md; git checkout -q -- .; }
 
 docs_try "docs: nothing staged"
 chk "docs-only: nothing staged -> refused" "$RC" "1"
@@ -274,6 +274,9 @@ git mv app.md app.txt; docs_reset
 printf 'x\n' > CLAUDE.md; git add CLAUDE.md
 docs_refused "docs-only: CLAUDE.md" "CLAUDE.md"
 docs_reset
+printf 'x\n' > AGENTS.override.md; git add AGENTS.override.md
+docs_refused "docs-only: AGENTS.override.md" "AGENTS.override.md"
+docs_reset
 mkdir -p skills/demo; printf 'x\n' > skills/demo/SKILL.md; git add skills
 docs_refused "docs-only: SKILL.md" "skills/demo/SKILL.md"
 docs_reset
@@ -285,6 +288,16 @@ docs_refused "docs-only: executable .md" "run.md"
 docs_reset
 ln -s app.txt link.md; git add link.md
 docs_refused "docs-only: symlink named .md" "link.md"
+docs_reset
+
+# The check must see the whole index, also from a subdirectory with
+# diff.relative set (regression: `git diff` then hides paths outside of it).
+git config diff.relative true
+printf 'guide v2\n' > "docs/My Guide.MD"; printf 'v7\n' > app.txt; git add "docs/My Guide.MD" app.txt
+cd docs || exit 1
+docs_refused "docs-only: diff.relative, run from a subdirectory" "app.txt"
+cd "$REPO" || exit 1
+git config --unset diff.relative
 docs_reset
 
 # A pending approval: untouched by a refusal, cleared once a docs commit moves HEAD.
