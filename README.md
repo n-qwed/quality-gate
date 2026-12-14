@@ -111,9 +111,14 @@ whose effect depends on control flow (after `&&`/`||`, or before `||`, `|`,
 is checked as well.
 
 Commits go through `scripts/commit-reviewed.sh`, which immediately before
-committing re-checks that `HEAD` and the SHA-256 of `git diff --cached --binary`
-still match what was approved after the final Codex review. Any drift is
-refused and the stale approval is invalidated.
+committing re-checks that `HEAD` and the SHA-256 of the staged diff still match
+what was approved after the final Codex review. Any drift is refused and the
+stale approval is invalidated.
+
+The staged diff is the whole index, read with `git diff-index`, so the hash
+does not depend on the directory the script runs in or on `diff.relative` and
+`diff.external`. The review itself runs from the top level of the repository
+for the same reason.
 
 ### Documentation-only commits
 
@@ -278,7 +283,7 @@ tests/verify.sh
 Run it from a clone, or from the marketplace copy at
 `~/.claude/plugins/marketplaces/quality-gate/`.
 
-Runs ~227 checks in throwaway repositories and deletes them afterwards; it never
+Runs ~236 checks in throwaway repositories and deletes them afterwards; it never
 touches a real repository. Codex is stubbed for the invocation tests, so the
 suite needs no network, no tokens, and finishes in seconds. It covers the
 default-OFF contract, hook allow/deny decisions, marker invisibility to
