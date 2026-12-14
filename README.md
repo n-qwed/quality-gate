@@ -219,8 +219,9 @@ RUN_ID=r3 bench/summarize.sh   # time and commands
 RUN_ID=r3 bench/usage.sh       # tokens
 ```
 
-`FIXTURE=` selects what is reviewed. Each fixture has eight planted defects and
-an answer key, `bench/answer-key*.json`, that `score.sh` reads:
+`FIXTURE=` selects what is reviewed. Each fixture has planted defects (eight,
+or six in the diluted one) and an answer key, `bench/answer-key*.json`, that
+`score.sh` reads:
 
 | `FIXTURE=` | Change under review |
 | --- | --- |
@@ -229,6 +230,7 @@ an answer key, `bench/answer-key*.json`, that `score.sh` reads:
 | `make-fixture-terraform.sh` | Terraform for AWS: IAM, S3 and CloudFront, RDS, API Gateway, WAF |
 | `make-fixture-auth.sh` | OIDC login, sessions and JWT verification |
 | `make-fixture-cross.sh` | Terraform and Lambda code that only fail together |
+| `make-fixture-diluted.sh` | A large, working change (about 1,900 lines in 27 files) with six defects |
 
 The comparison above used the first two. The last three were compared the same
 way afterwards (18 reviews, Codex CLI 0.177.4) and did not separate the models
@@ -243,6 +245,12 @@ either:
 | Time, quick, per fixture | 62 / 55 / 51 s | 58 / 63 / 56 s |
 | Time, standard, per fixture | 75 / 70 / 62 s | 64 / 62 / 59 s |
 | Time, full, per fixture | 93 / 126 / 89 s | 71 / 96 / 72 s |
+
+The diluted fixture asks whether fewer defects in more code separate the models.
+They do not: in six reviews both models found all six defects in every mode,
+quick included (18/18 each, no finding on decoy code, 56–105 s). Its sources
+are files under `bench/fixtures/diluted/`, not here-documents; the tests of the
+fixture itself pass (`node --test` in a built copy).
 
 `score.sh` matches findings by cited place and wording, so read `score.sh -v`
 before trusting a miss or a decoy hit. A miss marked `?` has a finding at the
