@@ -214,11 +214,25 @@ To repeat the comparison when a new model comes out:
 
 ```bash
 MODELS="gpt-6.3-astra <new-model>" RUN_ID=r3 bench/run-bench.sh
-RUN_ID=r3 bench/summarize.sh
-RUN_ID=r3 bench/usage.sh
+RUN_ID=r3 bench/score.sh       # found, missed and underrated defects per review
+RUN_ID=r3 bench/summarize.sh   # time and commands
+RUN_ID=r3 bench/usage.sh       # tokens
 ```
 
-Add `FIXTURE=make-fixture-hard.sh` for the hard fixture.
+`FIXTURE=` selects what is reviewed. Each fixture has eight planted defects and
+an answer key, `bench/answer-key*.json`, that `score.sh` reads:
+
+| `FIXTURE=` | Change under review |
+| --- | --- |
+| `make-fixture.sh` (default) | Node.js API, plain defects |
+| `make-fixture-hard.sh` | Node.js API, subtle and mostly cross-file defects |
+| `make-fixture-terraform.sh` | Terraform for AWS: IAM, S3 and CloudFront, RDS, API Gateway, WAF |
+| `make-fixture-auth.sh` | OIDC login, sessions and JWT verification |
+| `make-fixture-cross.sh` | Terraform and Lambda code that only fail together |
+
+The last three have each been reviewed once, to check their keys; the comparison
+above used the first two. `score.sh` matches findings by cited place and
+wording, so read `score.sh -v` before trusting a miss or a decoy hit.
 
 #### Earlier comparison
 
