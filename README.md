@@ -83,7 +83,8 @@ also installed, it takes precedence and the clone shows as "Not loaded" in the
 
 | | |
 | --- | --- |
-| **Required** | `git`, `jq`, Bash, [Codex CLI](https://github.com/openai/codex) authenticated |
+| **Required** | `git`, `jq`, Bash, [Codex CLI](https://github.com/openai/codex) 0.172.0 or later, authenticated |
+| **Claude Code** | 2.1.314 or later. Earlier versions do not run the hook for commands started through the Monitor tool, so a commit made that way skips the gate. |
 | **Optional** | [cmux](https://cmux.dev) for sidebar progress and a completion notification — the gate works fine without it |
 | **Platforms** | macOS and Linux. Written for **bash 3.2** (the macOS default), so no GNU coreutils and no bash 4 features: `sha256sum`/`shasum` are auto-detected and a built-in watchdog replaces `timeout`. |
 
@@ -92,8 +93,8 @@ also installed, it takes precedence and the clone shows as "Not loaded" in the
 A `PreToolUse` hook on the Bash tool (`hooks/hooks.json`) denies `git commit`
 **only** when the current repository has the gate enabled. It stays completely
 silent otherwise, so it never interferes with normal work, and it never touches
-`git commit` typed by you in your own terminal — Claude Code's Bash tool is the
-only thing it sees.
+`git commit` typed by you in your own terminal — it only sees commands Claude
+Code runs through the Bash tool and, from Claude Code 2.1.314, the Monitor tool.
 
 The repository is judged where each `git commit` actually runs: the session
 directory, followed through `cd <dir>`, subshells `( ... )`, command
@@ -210,7 +211,7 @@ tests/verify.sh
 Run it from a clone, or from the marketplace copy at
 `~/.claude/plugins/marketplaces/quality-gate/`.
 
-Runs ~176 checks in throwaway repositories and deletes them afterwards; it never
+Runs ~186 checks in throwaway repositories and deletes them afterwards; it never
 touches a real repository. Codex is stubbed for the invocation tests, so the
 suite needs no network, no tokens, and finishes in seconds. It covers the
 default-OFF contract, hook allow/deny decisions, marker invisibility to
