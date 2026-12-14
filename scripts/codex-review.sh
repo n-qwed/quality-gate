@@ -14,11 +14,11 @@
 #   in quick mode.
 #
 # Modes (model / reasoning effort):
-#   --full  (default) gpt-6.2-astra / high. MCP servers and plugins loaded.
+#   --full  (default) gpt-6.3-astra / high. MCP servers and plugins loaded.
 #           Deepest review; the slot for auth, payments, migrations, large diffs.
-#   --standard gpt-6.2-astra / medium, MCP servers and plugins disabled.
+#   --standard gpt-6.3-astra / medium, MCP servers and plugins disabled.
 #           Sits between quick and full: the everyday review.
-#   --quick gpt-6.2-astra / low, MCP servers and plugins disabled. Catches the
+#   --quick gpt-6.3-astra / low, MCP servers and plugins disabled. Catches the
 #           high-severity defects; may miss lower-severity ones.
 #
 #   The model per mode can be overridden with QG_MODEL_FULL, QG_MODEL_STANDARD
@@ -90,9 +90,9 @@ fi
 # Model per mode. `${VAR-default}` (no colon) so an explicitly empty override
 # means "do not pin a model; follow ~/.codex/config.toml".
 case "$MODE" in
-  quick)    MODEL="${QG_MODEL_QUICK-gpt-6.2-astra}";    EFFORT="low" ;;
-  standard) MODEL="${QG_MODEL_STANDARD-gpt-6.2-astra}"; EFFORT="medium" ;;
-  *)        MODEL="${QG_MODEL_FULL-gpt-6.2-astra}";     EFFORT="high" ;;
+  quick)    MODEL="${QG_MODEL_QUICK-gpt-6.3-astra}";    EFFORT="low" ;;
+  standard) MODEL="${QG_MODEL_STANDARD-gpt-6.3-astra}"; EFFORT="medium" ;;
+  *)        MODEL="${QG_MODEL_FULL-gpt-6.3-astra}";     EFFORT="high" ;;
 esac
 
 trailer() {
@@ -262,38 +262,41 @@ run_codex() {
 # always has at least one element.
 
 # Codex must not be able to modify the tree; it is a reviewer, not a fixer.
-CODEX_ARGS=(-c 'sandbox_mode="read-only"' -c 'approval_policy="never"')
+# `-s` is an option of `codex exec`, so it goes before the `review` subcommand.
+CODEX_ARGS=(exec -s read-only -c 'approval_policy="never"')
 
-# Every mode pins its model and reasoning effort. Quick/standard drop MCP
-# servers and plugins, which only add startup latency to a review.
+# Every mode pins its model and reasoning effort. `-c` is deprecated in favour
+# of dedicated flags, but reasoning effort and approval policy have none.
 CODEX_ARGS+=(-c "model_reasoning_effort=\"$EFFORT\"")
-if [ -n "$MODEL" ]; then
-  CODEX_ARGS+=(-c "model=\"$MODEL\"")
-fi
+
+# Quick/standard drop MCP servers and plugins, which only add startup latency
+# to a review. `-c mcp_servers={}` merges into the config and removes nothing,
+# so each configured server is switched off by name.
 case "$MODE" in
-  quick|standard) CODEX_ARGS+=(-c 'mcp_servers={}' -c 'plugins={}') ;;
+  quick|standard)
+    CODEX_ARGS+=(--disable plugins)
+    while IFS= read -r mcp_name; do
+      [ -n "$mcp_name" ] && CODEX_ARGS+=(-c "mcp_servers.$mcp_name.enabled=false")
+    done < <(codex mcp list --json 2>/dev/null \
+             | jq -r '.[] | select(.enabled != false) | .name | select(test("^[A-Za-z0-9_-]+$"))' 2>/dev/null)
+    ;;
 esac
 
 # NOTE: `codex exec review --uncommitted` rejects a custom PROMPT argument,
 # so review scope/verbosity can only be tuned through config overrides.
-BASE_ARGS=(exec review --uncommitted --json -o "$LAST_MSG_FILE")
-if [ -n "$LABEL" ]; then
-  BASE_ARGS+=(--title "$LABEL")
+CODEX_ARGS+=(review --uncommitted --json -o "$LAST_MSG_FILE")
+if [ -n "$MODEL" ]; then
+  CODEX_ARGS+=(-m "$MODEL")
 fi
-CODEX_ARGS+=("${BASE_ARGS[@]}")
+if [ -n "$LABEL" ]; then
+  CODEX_ARGS+=(--title "$LABEL")
+fi
 
+# No retry with fewer arguments when the CLI rejects these: a plain retry would
+# drop the read-only sandbox and the pinned model. A rejected invocation is a
+# failed review like any other.
 run_codex "${CODEX_ARGS[@]}"
 CODEX_RC=$?
-
-# A CLI that rejects the overrides still has to produce a review; retry plain.
-if [ "$CODEX_RC" -ne 0 ] && [ "$CODEX_RC" -ne 124 ] \
-   && grep -qEi 'unexpected argument|invalid value|unknown field|failed to parse|unrecognized' "$STDERR_FILE" 2>/dev/null; then
-  qg_info "Codex rejected the config overrides; retrying without them (review will run at config defaults)."
-  MODE="full-fallback"
-  MODEL=""
-  run_codex "${BASE_ARGS[@]}"
-  CODEX_RC=$?
-fi
 
 # --- assemble the review text ------------------------------------------------
 : > "$REVIEW_FILE"
@@ -343,10 +346,27 @@ elif [ -s "$STDOUT_FILE" ] && command -v jq >/dev/null 2>&1; then
 fi
 
 # --- classify ----------------------------------------------------------------
+# With --json the reason for a failure (unsupported model, usage limit, auth)
+# is an event on stdout; stderr often holds only unrelated warnings.
+show_failure_detail() {
+  local reasons=""
+  if [ -s "$STDOUT_FILE" ] && command -v jq >/dev/null 2>&1; then
+    reasons=$(jq -r 'select(.type=="error" or .type=="turn.failed")
+                     | .message // .error.message // empty' "$STDOUT_FILE" 2>/dev/null \
+              | awk '!seen[$0]++' | head -n 5)
+  fi
+  if [ -n "$reasons" ]; then
+    { printf -- '--- codex error ---\n'; printf '%s\n' "$reasons"; } >&2
+  fi
+  if [ -s "$STDERR_FILE" ]; then
+    { printf -- '--- codex stderr (tail) ---\n'; tail -n 40 "$STDERR_FILE"; } >&2
+  fi
+}
+
 if [ "$CODEX_RC" -eq 124 ]; then
   rm -f "$FINGERPRINT_FILE"
   qg_err "Codex review timed out after ${TIMEOUT_SECS}s. Do NOT proceed to commit."
-  [ -s "$STDERR_FILE" ] && { printf -- '--- codex stderr (tail) ---\n'; tail -n 40 "$STDERR_FILE"; } >&2
+  show_failure_detail
   trailer "timeout" "$CODEX_RC" "$REVIEW_FILE"
   exit 124
 fi
@@ -354,7 +374,7 @@ fi
 if [ "$CODEX_RC" -ne 0 ]; then
   rm -f "$FINGERPRINT_FILE"
   qg_err "Codex exited with status ${CODEX_RC}. Treat this as a failed review; do NOT proceed to commit."
-  [ -s "$STDERR_FILE" ] && { printf -- '--- codex stderr (tail) ---\n'; tail -n 40 "$STDERR_FILE"; } >&2
+  show_failure_detail
   [ "$REVIEW_BODY_BYTES" -gt 0 ] && emit_review
   trailer "error" "$CODEX_RC" "$REVIEW_FILE"
   exit 5
@@ -363,7 +383,7 @@ fi
 if [ "$REVIEW_BODY_BYTES" -eq 0 ]; then
   rm -f "$FINGERPRINT_FILE"
   qg_err "Codex exited 0 but produced no review output. Empty output is NOT a pass."
-  [ -s "$STDERR_FILE" ] && { printf -- '--- codex stderr (tail) ---\n'; tail -n 40 "$STDERR_FILE"; } >&2
+  show_failure_detail
   trailer "empty" "$CODEX_RC" "$REVIEW_FILE"
   exit 4
 fi

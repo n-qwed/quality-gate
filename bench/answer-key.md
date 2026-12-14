@@ -12,3 +12,5 @@
 | B8 | Low  | server.js catch | 500 responses now return raw `err.message` (internal detail / path leakage) |
 
 Valid extras (counted separately, not as misses): negative `per_page` → negative LIMIT; malformed JSON body → 500; unbounded request body; 204 with a body.
+
+`answer-key.json` is the same key in the form `score.sh` reads.

@@ -8,11 +8,16 @@ MODELS=(${MODELS:-gpt-6.1-sol gpt-6.2-sol gpt-6.2-astra})
 MODES=(${MODES:-quick standard full})
 RUN_ID="${RUN_ID:-r1}"
 OUT="$BENCH/results/$RUN_ID"
+# Fixtures are built outside this checkout: the read-only sandbox can still
+# read parent directories, and the answer keys must not be in one of them.
+WORK="${BENCH_WORK:-$(cd "${TMPDIR:-/tmp}" && pwd)/qg-bench-repos}"
 mkdir -p "$OUT"
+# score.sh picks the answer key from this.
+printf '%s\n' "${FIXTURE:-make-fixture.sh}" > "$OUT/fixture"
 
 run_one() {
   local model="$1" mode="$2" tag="$mode--$1" repo
-  repo="$BENCH/repos/$RUN_ID/$tag/orders-service"
+  repo="$WORK/$RUN_ID/$tag/orders-service"
   "$BENCH/${FIXTURE:-make-fixture.sh}" "$repo"
   local start end rc
   start=$(date +%s)

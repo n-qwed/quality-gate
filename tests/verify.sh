@@ -272,7 +272,12 @@ install_stub_json() {
 cat > "$STUB_DIR/codex" <<'STUB'
 #!/bin/bash
 # Fake Codex CLI. Logs argv, emits a `--json` style event stream on stdout,
-# honours -o, and exits with $QG_STUB_EXIT.
+# honours -o, and exits with $QG_STUB_EXIT. `mcp list --json` reports one
+# enabled and one already-disabled server and is not logged.
+if [ "$*" = "mcp list --json" ]; then
+  printf '[{"name":"stub-mcp","enabled":true},{"name":"off-mcp","enabled":false}]\n'
+  exit 0
+fi
 printf '%s\n' "$*" >> "$QG_STUB_LOG"
 out=""; prev=""
 for a in "$@"; do
@@ -285,6 +290,11 @@ printf '{"type":"item.started","item":{"type":"command_execution","command":"/bi
 printf '{"type":"item.completed","item":{"type":"command_execution","command":"/bin/zsh -lc \\"git status --short && git diff\\"","status":"completed"}}\n'
 if [ "${QG_STUB_NO_AGENT_MSG:-0}" != "1" ]; then
   printf '{"type":"item.completed","item":{"type":"agent_message","text":"Stubbed review: no blocking issues found."}}\n'
+fi
+if [ "${QG_STUB_ERROR_EVENT:-0}" = "1" ]; then
+  printf '{"type":"error","message":"The stub model is not supported."}\n'
+  printf '{"type":"turn.failed","error":{"message":"The stub model is not supported."}}\n'
+  exit 1
 fi
 printf '{"type":"turn.completed"}\n'
 if [ -n "$out" ] && [ "${QG_STUB_EMPTY:-0}" != "1" ]; then
@@ -318,32 +328,35 @@ R=$(stub_run --full)
 chk "full: exit + status"              "$R" "0 ok"
 grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "full: 'unbound variable' in stderr (bash 3.2 empty-array bug)" \
                                                || ok "full: no 'unbound variable' (bash 3.2 empty-array guard)"
-grep -q 'sandbox_mode="read-only"' "$QG_STUB_LOG"      && ok "full: read-only sandbox passed"   || bad "full: sandbox flag missing"
+grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "full: read-only sandbox passed"   || bad "full: sandbox flag missing"
 grep -q 'approval_policy="never"' "$QG_STUB_LOG"       && ok "full: approval_policy=never"      || bad "full: approval flag missing"
 grep -q 'model_reasoning_effort="high"' "$QG_STUB_LOG" && ok "full: forces reasoning effort high" || bad "full: effort not high"
-grep -q 'model="gpt-6.2-astra"' "$QG_STUB_LOG"           && ok "full: pins model gpt-6.2-astra"        || bad "full: model not gpt-6.2-astra"
-grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && bad "full: must NOT disable MCP servers" || ok "full: keeps MCP servers"
-grep -q 'exec review --uncommitted' "$QG_STUB_LOG"     && ok "full: reviews uncommitted changes" || bad "full: wrong codex subcommand"
+grep -q -- ' -m gpt-6.3-astra' "$QG_STUB_LOG"          && ok "full: pins model gpt-6.3-astra"        || bad "full: model not gpt-6.3-astra"
+grep -q 'mcp_servers' "$QG_STUB_LOG"                   && bad "full: must NOT disable MCP servers" || ok "full: keeps MCP servers"
+grep -q -- '--disable plugins' "$QG_STUB_LOG"          && bad "full: must NOT disable plugins"     || ok "full: keeps plugins"
+grep -q ' review --uncommitted ' "$QG_STUB_LOG"        && ok "full: reviews uncommitted changes" || bad "full: wrong codex subcommand"
 
 R=$(stub_run --quick)
 chk "quick: exit + status"             "$R" "0 ok"
 grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "quick: 'unbound variable' in stderr" \
                                                || ok "quick: no 'unbound variable'"
 grep -q 'model_reasoning_effort="low"' "$QG_STUB_LOG"  && ok "quick: forces reasoning effort low" || bad "quick: effort not lowered"
-grep -q 'model="gpt-6.2-astra"' "$QG_STUB_LOG"           && ok "quick: pins model gpt-6.2-astra"       || bad "quick: model not gpt-6.2-astra"
-grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && ok "quick: disables MCP servers"        || bad "quick: MCP not disabled"
-grep -q 'plugins={}' "$QG_STUB_LOG"                    && ok "quick: disables plugins"            || bad "quick: plugins not disabled"
-grep -q 'sandbox_mode="read-only"' "$QG_STUB_LOG"      && ok "quick: keeps read-only sandbox"     || bad "quick: sandbox flag missing"
+grep -q -- ' -m gpt-6.3-astra' "$QG_STUB_LOG"          && ok "quick: pins model gpt-6.3-astra"       || bad "quick: model not gpt-6.3-astra"
+grep -q 'mcp_servers.stub-mcp.enabled=false' "$QG_STUB_LOG" && ok "quick: disables each MCP server by name" || bad "quick: MCP not disabled"
+grep -q 'mcp_servers.off-mcp' "$QG_STUB_LOG"           && bad "quick: touched an already-disabled MCP server" || ok "quick: leaves disabled MCP servers alone"
+grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && bad "quick: mcp_servers={} removes nothing" || ok "quick: no ineffective mcp_servers={}"
+grep -q -- '--disable plugins' "$QG_STUB_LOG"          && ok "quick: disables plugins"            || bad "quick: plugins not disabled"
+grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "quick: keeps read-only sandbox"     || bad "quick: sandbox flag missing"
 
 R=$(stub_run --standard)
 chk "standard: exit + status"          "$R" "0 ok"
 grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "standard: 'unbound variable' in stderr" \
                                                || ok "standard: no 'unbound variable'"
 grep -q 'model_reasoning_effort="medium"' "$QG_STUB_LOG" && ok "standard: forces reasoning effort medium" || bad "standard: effort not medium"
-grep -q 'model="gpt-6.2-astra"' "$QG_STUB_LOG"           && ok "standard: pins model gpt-6.2-astra"    || bad "standard: model not gpt-6.2-astra"
-grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && ok "standard: disables MCP servers"     || bad "standard: MCP not disabled"
-grep -q 'plugins={}' "$QG_STUB_LOG"                    && ok "standard: disables plugins"         || bad "standard: plugins not disabled"
-grep -q 'sandbox_mode="read-only"' "$QG_STUB_LOG"      && ok "standard: keeps read-only sandbox"  || bad "standard: sandbox flag missing"
+grep -q -- ' -m gpt-6.3-astra' "$QG_STUB_LOG"          && ok "standard: pins model gpt-6.3-astra"    || bad "standard: model not gpt-6.3-astra"
+grep -q 'mcp_servers.stub-mcp.enabled=false' "$QG_STUB_LOG" && ok "standard: disables each MCP server by name" || bad "standard: MCP not disabled"
+grep -q -- '--disable plugins' "$QG_STUB_LOG"          && ok "standard: disables plugins"         || bad "standard: plugins not disabled"
+grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "standard: keeps read-only sandbox"  || bad "standard: sandbox flag missing"
 grep -q 'approval_policy="never"' "$QG_STUB_LOG"       && ok "standard: approval_policy=never"    || bad "standard: approval flag missing"
 R=$(: > "$QG_STUB_LOG"; out=$(PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --standard --pass t --skip-unchanged 2>/dev/null); printf '%s %s\n' "$?" "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_STATUS=//p')")
 chk "standard: --skip-unchanged reuses the review" "$R" "0 unchanged"
@@ -359,16 +372,16 @@ chk "--skip-unchanged reuses the review" "$R" "0 unchanged"
 # model overrides: QG_MODEL_<MODE> replaces the default; empty string unpins.
 : > "$QG_STUB_LOG"
 out=$(PATH="$STUB_DIR:$PATH" QG_MODEL_FULL="gpt-6.1-sol" "$QG/codex-review.sh" --full --pass t 2>/dev/null)
-grep -q 'model="gpt-6.1-sol"' "$QG_STUB_LOG"           && ok "full: QG_MODEL_FULL overrides the model" || bad "full: QG_MODEL_FULL ignored"
+grep -q -- ' -m gpt-6.1-sol' "$QG_STUB_LOG"            && ok "full: QG_MODEL_FULL overrides the model" || bad "full: QG_MODEL_FULL ignored"
 chk "full: trailer reports overridden model" "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_MODEL=//p')" "gpt-6.1-sol"
 : > "$QG_STUB_LOG"
 out=$(PATH="$STUB_DIR:$PATH" QG_MODEL_QUICK="" "$QG/codex-review.sh" --quick --pass t 2>/dev/null)
-grep -q ' model=' "$QG_STUB_LOG"                       && bad "quick: empty QG_MODEL_QUICK must not pin a model" || ok "quick: empty QG_MODEL_QUICK leaves model to config"
+grep -q -- ' -m ' "$QG_STUB_LOG"                       && bad "quick: empty QG_MODEL_QUICK must not pin a model" || ok "quick: empty QG_MODEL_QUICK leaves model to config"
 chk "quick: trailer reports config model" "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_MODEL=//p')" "config"
 : > "$QG_STUB_LOG"
 out=$(PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --standard --pass t 2>/dev/null)
-chk "standard: trailer reports model"   "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_MODEL=//p')" "gpt-6.2-astra"
-grep -q '^Model: gpt-6.2-astra (reasoning effort medium)$' "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_REVIEW_FILE=//p')" \
+chk "standard: trailer reports model"   "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_MODEL=//p')" "gpt-6.3-astra"
+grep -q '^Model: gpt-6.3-astra (reasoning effort medium)$' "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_REVIEW_FILE=//p')" \
   && ok "standard: review header names model and effort" || bad "standard: review header missing model line"
 
 # timeout defaults: full 2400s, standard 900s, quick 300s, --timeout wins over all
@@ -387,21 +400,30 @@ chk "empty codex output is not a pass"  "$R" "4 empty"
 R=$(QG_STUB_EXIT=3 stub_run --full)
 chk "codex non-zero exit is not a pass" "$R" "5 error"
 
-# A stub that rejects the overrides must trigger the documented plain retry.
+# With --json the reason for a failure is an event on stdout, not stderr.
+R=$(QG_STUB_ERROR_EVENT=1 stub_run --full)
+chk "codex error event is not a pass"   "$R" "5 error"
+grep -q -- '--- codex error ---' "$TMPROOT/stub.err"  && ok "failure shows the codex error section" || bad "codex error section missing"
+chk "failure reason shown once"         "$(grep -c 'The stub model is not supported.' "$TMPROOT/stub.err")" "1"
+
+# A CLI that rejects the arguments is a failed review. It must not be retried
+# with fewer arguments: that would drop the read-only sandbox.
 cat > "$STUB_DIR/codex" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >> "$QG_STUB_LOG"
 case "$*" in
-  *sandbox_mode*) printf 'error: unexpected argument\n' >&2; exit 2 ;;
+  *"-s read-only"*) printf "error: unexpected argument '-s' found\n" >&2; exit 2 ;;
 esac
 out=""; prev=""
 for a in "$@"; do if [ "$prev" = "-o" ]; then out="$a"; fi; prev="$a"; done
-[ -n "$out" ] && printf 'Stubbed review after retry.\n' > "$out"
+[ -n "$out" ] && printf 'Stubbed review without a sandbox.\n' > "$out"
 exit 0
 STUB
 chmod +x "$STUB_DIR/codex"
 R=$(stub_run --full)
-chk "config-override rejection falls back and still reviews" "$R" "0 ok"
+chk "rejected arguments fail the review" "$R" "5 error"
+chk "rejected arguments are not retried" "$(wc -l < "$QG_STUB_LOG" | tr -d ' ')" "1"
+grep -q "unexpected argument" "$TMPROOT/stub.err" && ok "rejection reason shown from stderr" || bad "rejection reason missing"
 
 
 printf '\n== 15. live progress during a Codex review ==\n'

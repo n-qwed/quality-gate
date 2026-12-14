@@ -1,6 +1,6 @@
 ---
 name: standard
-description: Run the Quality Gate with medium-depth Codex reviews (gpt-6.2-astra, reasoning effort medium, MCP disabled). Faster than full, deeper than quick; same safety chain.
+description: Run the Quality Gate with medium-depth Codex reviews (gpt-6.3-astra, reasoning effort medium, MCP disabled). Faster than full, deeper than quick; same safety chain.
 disable-model-invocation: true
 ---
 
@@ -17,7 +17,7 @@ QG="${CLAUDE_SKILL_DIR}/../../scripts"
 REVIEW=--standard
 ```
 
-3. That means: Codex runs `gpt-6.2-astra` at reasoning effort `medium`, MCP
+3. That means: Codex runs `gpt-6.3-astra` at reasoning effort `medium`, MCP
    servers and plugins disabled, a 900 s review timeout, max **3** review passes, and the
    post-staging final review uses `--skip-unchanged` so it is reused when
    nothing changed byte-for-byte since the previous review.

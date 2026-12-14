@@ -83,7 +83,8 @@ also installed, it takes precedence and the clone shows as "Not loaded" in the
 
 | | |
 | --- | --- |
-| **Required** | `git`, `jq`, Bash, [Codex CLI](https://github.com/openai/codex) authenticated |
+| **Required** | `git`, `jq`, Bash, [Codex CLI](https://github.com/openai/codex) 0.177.1 or later, authenticated |
+| **Claude Code** | 2.1.314 or later. Earlier versions do not run the hook for commands started through the Monitor tool, so a commit made that way skips the gate. |
 | **Optional** | [cmux](https://cmux.dev) for sidebar progress and a completion notification — the gate works fine without it |
 | **Platforms** | macOS and Linux. Written for **bash 3.2** (the macOS default), so no GNU coreutils and no bash 4 features: `sha256sum`/`shasum` are auto-detected and a built-in watchdog replaces `timeout`. |
 
@@ -92,8 +93,8 @@ also installed, it takes precedence and the clone shows as "Not loaded" in the
 A `PreToolUse` hook on the Bash tool (`hooks/hooks.json`) denies `git commit`
 **only** when the current repository has the gate enabled. It stays completely
 silent otherwise, so it never interferes with normal work, and it never touches
-`git commit` typed by you in your own terminal — Claude Code's Bash tool is the
-only thing it sees.
+`git commit` typed by you in your own terminal — it only sees commands Claude
+Code runs through the Bash tool and, from Claude Code 2.1.314, the Monitor tool.
 
 The repository is judged where each `git commit` actually runs: the session
 directory, followed through `cd <dir>`, subshells `( ... )`, command
@@ -145,7 +146,7 @@ and linked worktrees get independent state.
 
 | | `/qg:gate` (full) | `/qg:standard` | `/qg:quick` |
 | --- | --- | --- | --- |
-| Codex model | `gpt-6.2-astra` | `gpt-6.2-astra` | `gpt-6.2-astra` |
+| Codex model | `gpt-6.3-astra` | `gpt-6.3-astra` | `gpt-6.3-astra` |
 | Codex reasoning effort | `high` | `medium` | `low` |
 | MCP servers / plugins | loaded | disabled | disabled |
 | Max review passes | 3 | 3 | 2 |
@@ -159,20 +160,70 @@ payments, migrations, deletion paths, and large diffs.
 
 The model per mode can be overridden with `QG_MODEL_FULL`, `QG_MODEL_STANDARD`
 and `QG_MODEL_QUICK`. Setting one to the empty string leaves the model to
-`~/.codex/config.toml`; the reasoning effort stays pinned per mode. To go back
+`~/.codex/config.toml`; the reasoning effort stays pinned per mode. Standard
+and quick mode switch off plugins and every configured MCP server for the
+review only; `config.toml` itself is still read and never modified. To go back
 to the previous default, for example:
 
 ```zsh
-export QG_MODEL_FULL=gpt-6.1-sol QG_MODEL_STANDARD=gpt-6.1-sol QG_MODEL_QUICK=gpt-6.1-sol
+export QG_MODEL_FULL=gpt-6.2-astra QG_MODEL_STANDARD=gpt-6.2-astra QG_MODEL_QUICK=gpt-6.2-astra
 ```
 
-### Why `gpt-6.2-astra`
+`gpt-6.3-astra` needs Codex CLI 0.177.1 or later: 0.177.0 and older reject it
+as unsupported. The review script itself runs on 0.172.0 or later, so an older
+CLI works once the overrides name a model it supports.
 
-All three modes were benchmarked with `gpt-6.1-sol`, `gpt-6.2-sol` and
-`gpt-6.2-astra` (27 reviews) on throwaway repositories with planted defects,
-including subtle cross-file ones (a signature check that accepts mismatched
-lengths, session expiry written in ms but checked in s, a cache that skips the
-ownership check, a transaction update sent through the pool).
+### Why `gpt-6.3-astra`
+
+`gpt-6.3-astra` was compared with the previous default, `gpt-6.2-astra`, using
+the benchmark in `bench/`: 12 reviews with Codex CLI 0.177.4, one for each
+model, mode and fixture. The fixtures are throwaway repositories with planted
+defects. The hard one hides subtle, mostly cross-file defects among correct
+code (a signature check that accepts mismatched lengths, session expiry written
+in ms but checked in s, a cache that skips the ownership check, a transaction
+update sent through the pool).
+
+| | `gpt-6.2-astra` | `gpt-6.3-astra` |
+| --- | --- | --- |
+| Planted defects found (easy set, 3 reviews) | 24/24 | 24/24 |
+| Planted defects found (hard set, 3 reviews) | 24/24 | 24/24 |
+| Rated "sessions never expire" P1 or higher | 3/3 | 3/3 |
+| Rated "any user can delete any order" P0 | 1/3 | 3/3 |
+| Time, easy set, quick / standard / full | 59 / 61 / 77 s | 59 / 63 / 76 s |
+| Time, hard set, quick / standard / full | 62 / 64 / 92 s | 63 / 70 / 94 s |
+| Input tokens, full, hard set | 56k | 55k |
+| Findings on the correct `ORDER BY` decoy | 0 | 0 |
+
+The two models are level on detection, time and tokens, and `gpt-6.3-astra`
+rated the most severe defect more consistently. Both models found every planted
+defect, so this benchmark shows that the newer model is not worse, not that it
+is better. No review changed the working tree. A business-logic finding outside
+the planted set (a refund on an unpaid order) appeared only at medium/high
+effort, with both models.
+
+Both models raised a P2 on the second decoy, `readJson`, in every hard review.
+The point is valid (the size limit counts UTF-16 code units, and a multibyte
+character split across chunks is corrupted), so that decoy does not measure
+false positives.
+
+Not yet measured: how much of the Codex usage limit a review consumes compared
+with `gpt-6.1-sol`. An earlier frontier model (`gpt-6-astra`) used about five
+times as much, so watch the weekly limit.
+
+To repeat the comparison when a new model comes out:
+
+```bash
+MODELS="gpt-6.3-astra <new-model>" RUN_ID=r3 bench/run-bench.sh
+RUN_ID=r3 bench/summarize.sh
+RUN_ID=r3 bench/usage.sh
+```
+
+Add `FIXTURE=make-fixture-hard.sh` for the hard fixture.
+
+#### Earlier comparison
+
+`gpt-6.2-astra` had been chosen over the `sol` models in an earlier run of the
+same benchmark (27 reviews; the raw results were not kept):
 
 | | `gpt-6.1-sol` | `gpt-6.2-sol` | `gpt-6.2-astra` |
 | --- | --- | --- | --- |
@@ -182,15 +233,9 @@ ownership check, a transaction update sent through the pool).
 | Input tokens, full | 107k–145k | 98k–112k | 40k–46k |
 | False positives on correct decoy code | 0 | 0 | 0 |
 
-`gpt-6.2-astra` found as much as the others, rated severity most accurately at
-every effort level, and was the fastest in full mode. Raising the effort barely
-slows it down (high ≈ +30 % time over medium), while the `sol` models roughly double.
-Deeper business-logic findings (refunds on unpaid orders, payments lost after a
-cancellation) appeared only at medium/high effort.
-
-Not yet measured: how much of the Codex usage limit `gpt-6.2-astra` consumes
-per review compared with `gpt-6.1-sol`. An earlier frontier model (`gpt-6-astra`)
-used about five times as much, so watch the weekly limit after switching.
+It found as much as the others, rated severity most accurately at every effort
+level, and was the fastest in full mode. Raising the effort barely slowed it
+down (high ≈ +30 % time over medium), while the `sol` models roughly doubled.
 
 ## Safety rules baked in
 
@@ -208,7 +253,7 @@ tests/verify.sh
 Run it from a clone, or from the marketplace copy at
 `~/.claude/plugins/marketplaces/quality-gate/`.
 
-Runs ~176 checks in throwaway repositories and deletes them afterwards; it never
+Runs ~186 checks in throwaway repositories and deletes them afterwards; it never
 touches a real repository. Codex is stubbed for the invocation tests, so the
 suite needs no network, no tokens, and finishes in seconds. It covers the
 default-OFF contract, hook allow/deny decisions, marker invisibility to

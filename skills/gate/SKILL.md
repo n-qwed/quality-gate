@@ -60,7 +60,7 @@ pipeline with cheaper Codex reviews, and are selected by `/qg:standard` /
 
 | | full (default) | standard | quick |
 | --- | --- | --- | --- |
-| Codex model | `gpt-6.2-astra` | `gpt-6.2-astra` | `gpt-6.2-astra` |
+| Codex model | `gpt-6.3-astra` | `gpt-6.3-astra` | `gpt-6.3-astra` |
 | Codex reasoning effort | `high` | `medium` | `low` |
 | MCP servers / plugins | loaded | disabled (startup cost only) | disabled (startup cost only) |
 | Review timeout (default) | 2400 s | 900 s | 300 s |
@@ -218,17 +218,25 @@ already saw, so that review still applies. For anything else:
 $QG/cmux-status.sh error "Codex review failed: <status>"
 ```
 
-then stop and report the status, the exit code, and the stderr tail to the user.
+then stop and report the status, the exit code, and the error and stderr
+output the script printed to the user.
 **Never fall back to reviewing the code yourself and calling the gate passed** —
 the whole point is an independent reviewer.
 
 Codex reviews staged, unstaged, and untracked changes together. Codex never
 edits files; all fixes are yours.
 
-A review blocks for minutes with no terminal output. While it runs, the script
-keeps a cmux pill updated with the elapsed time and what Codex is currently
-doing, and clears it when the call returns — so do not add your own progress
-chatter around it, and do not assume a long silence means it hung.
+A review blocks for minutes with no terminal output, and may run up to the
+mode's timeout (2400 / 900 / 300 s). The Bash tool waits 2 minutes by default
+and 10 at most, so start every `codex-review.sh` call with
+`run_in_background: true` and wait for the completion notification, then read
+the trailer from its output. Do not poll it, do not sleep-loop, and never start
+a second review while one is still running.
+
+While it runs, the script keeps a cmux pill updated with the elapsed time and
+what Codex is currently doing, and clears it when the call returns — so do not
+add your own progress chatter around it, and do not assume a long silence means
+it hung.
 
 ---
 
