@@ -262,25 +262,28 @@ run_codex() {
 # always has at least one element.
 
 # Codex must not be able to modify the tree; it is a reviewer, not a fixer.
-CODEX_ARGS=(-c 'sandbox_mode="read-only"' -c 'approval_policy="never"')
+# `-s` is an option of `codex exec`, so it goes before the `review` subcommand.
+CODEX_ARGS=(exec -s read-only -c 'approval_policy="never"')
 
-# Every mode pins its model and reasoning effort. Quick/standard drop MCP
-# servers and plugins, which only add startup latency to a review.
+# Every mode pins its model and reasoning effort. `-c` is deprecated in favour
+# of dedicated flags, but reasoning effort and approval policy have none.
 CODEX_ARGS+=(-c "model_reasoning_effort=\"$EFFORT\"")
-if [ -n "$MODEL" ]; then
-  CODEX_ARGS+=(-c "model=\"$MODEL\"")
-fi
+
+# Quick/standard drop MCP servers and plugins, which only add startup latency
+# to a review.
 case "$MODE" in
   quick|standard) CODEX_ARGS+=(-c 'mcp_servers={}' -c 'plugins={}') ;;
 esac
 
 # NOTE: `codex exec review --uncommitted` rejects a custom PROMPT argument,
 # so review scope/verbosity can only be tuned through config overrides.
-BASE_ARGS=(exec review --uncommitted --json -o "$LAST_MSG_FILE")
-if [ -n "$LABEL" ]; then
-  BASE_ARGS+=(--title "$LABEL")
+CODEX_ARGS+=(review --uncommitted --json -o "$LAST_MSG_FILE")
+if [ -n "$MODEL" ]; then
+  CODEX_ARGS+=(-m "$MODEL")
 fi
-CODEX_ARGS+=("${BASE_ARGS[@]}")
+if [ -n "$LABEL" ]; then
+  CODEX_ARGS+=(--title "$LABEL")
+fi
 
 # No retry with fewer arguments when the CLI rejects these: a plain retry would
 # drop the read-only sandbox and the pinned model. A rejected invocation is a

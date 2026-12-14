@@ -318,32 +318,32 @@ R=$(stub_run --full)
 chk "full: exit + status"              "$R" "0 ok"
 grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "full: 'unbound variable' in stderr (bash 3.2 empty-array bug)" \
                                                || ok "full: no 'unbound variable' (bash 3.2 empty-array guard)"
-grep -q 'sandbox_mode="read-only"' "$QG_STUB_LOG"      && ok "full: read-only sandbox passed"   || bad "full: sandbox flag missing"
+grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "full: read-only sandbox passed"   || bad "full: sandbox flag missing"
 grep -q 'approval_policy="never"' "$QG_STUB_LOG"       && ok "full: approval_policy=never"      || bad "full: approval flag missing"
 grep -q 'model_reasoning_effort="high"' "$QG_STUB_LOG" && ok "full: forces reasoning effort high" || bad "full: effort not high"
-grep -q 'model="gpt-6.2-astra"' "$QG_STUB_LOG"           && ok "full: pins model gpt-6.2-astra"        || bad "full: model not gpt-6.2-astra"
+grep -q -- ' -m gpt-6.2-astra' "$QG_STUB_LOG"          && ok "full: pins model gpt-6.2-astra"        || bad "full: model not gpt-6.2-astra"
 grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && bad "full: must NOT disable MCP servers" || ok "full: keeps MCP servers"
-grep -q 'exec review --uncommitted' "$QG_STUB_LOG"     && ok "full: reviews uncommitted changes" || bad "full: wrong codex subcommand"
+grep -q ' review --uncommitted ' "$QG_STUB_LOG"        && ok "full: reviews uncommitted changes" || bad "full: wrong codex subcommand"
 
 R=$(stub_run --quick)
 chk "quick: exit + status"             "$R" "0 ok"
 grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "quick: 'unbound variable' in stderr" \
                                                || ok "quick: no 'unbound variable'"
 grep -q 'model_reasoning_effort="low"' "$QG_STUB_LOG"  && ok "quick: forces reasoning effort low" || bad "quick: effort not lowered"
-grep -q 'model="gpt-6.2-astra"' "$QG_STUB_LOG"           && ok "quick: pins model gpt-6.2-astra"       || bad "quick: model not gpt-6.2-astra"
+grep -q -- ' -m gpt-6.2-astra' "$QG_STUB_LOG"          && ok "quick: pins model gpt-6.2-astra"       || bad "quick: model not gpt-6.2-astra"
 grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && ok "quick: disables MCP servers"        || bad "quick: MCP not disabled"
 grep -q 'plugins={}' "$QG_STUB_LOG"                    && ok "quick: disables plugins"            || bad "quick: plugins not disabled"
-grep -q 'sandbox_mode="read-only"' "$QG_STUB_LOG"      && ok "quick: keeps read-only sandbox"     || bad "quick: sandbox flag missing"
+grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "quick: keeps read-only sandbox"     || bad "quick: sandbox flag missing"
 
 R=$(stub_run --standard)
 chk "standard: exit + status"          "$R" "0 ok"
 grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "standard: 'unbound variable' in stderr" \
                                                || ok "standard: no 'unbound variable'"
 grep -q 'model_reasoning_effort="medium"' "$QG_STUB_LOG" && ok "standard: forces reasoning effort medium" || bad "standard: effort not medium"
-grep -q 'model="gpt-6.2-astra"' "$QG_STUB_LOG"           && ok "standard: pins model gpt-6.2-astra"    || bad "standard: model not gpt-6.2-astra"
+grep -q -- ' -m gpt-6.2-astra' "$QG_STUB_LOG"          && ok "standard: pins model gpt-6.2-astra"    || bad "standard: model not gpt-6.2-astra"
 grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && ok "standard: disables MCP servers"     || bad "standard: MCP not disabled"
 grep -q 'plugins={}' "$QG_STUB_LOG"                    && ok "standard: disables plugins"         || bad "standard: plugins not disabled"
-grep -q 'sandbox_mode="read-only"' "$QG_STUB_LOG"      && ok "standard: keeps read-only sandbox"  || bad "standard: sandbox flag missing"
+grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "standard: keeps read-only sandbox"  || bad "standard: sandbox flag missing"
 grep -q 'approval_policy="never"' "$QG_STUB_LOG"       && ok "standard: approval_policy=never"    || bad "standard: approval flag missing"
 R=$(: > "$QG_STUB_LOG"; out=$(PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --standard --pass t --skip-unchanged 2>/dev/null); printf '%s %s\n' "$?" "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_STATUS=//p')")
 chk "standard: --skip-unchanged reuses the review" "$R" "0 unchanged"
@@ -359,11 +359,11 @@ chk "--skip-unchanged reuses the review" "$R" "0 unchanged"
 # model overrides: QG_MODEL_<MODE> replaces the default; empty string unpins.
 : > "$QG_STUB_LOG"
 out=$(PATH="$STUB_DIR:$PATH" QG_MODEL_FULL="gpt-6.1-sol" "$QG/codex-review.sh" --full --pass t 2>/dev/null)
-grep -q 'model="gpt-6.1-sol"' "$QG_STUB_LOG"           && ok "full: QG_MODEL_FULL overrides the model" || bad "full: QG_MODEL_FULL ignored"
+grep -q -- ' -m gpt-6.1-sol' "$QG_STUB_LOG"            && ok "full: QG_MODEL_FULL overrides the model" || bad "full: QG_MODEL_FULL ignored"
 chk "full: trailer reports overridden model" "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_MODEL=//p')" "gpt-6.1-sol"
 : > "$QG_STUB_LOG"
 out=$(PATH="$STUB_DIR:$PATH" QG_MODEL_QUICK="" "$QG/codex-review.sh" --quick --pass t 2>/dev/null)
-grep -q ' model=' "$QG_STUB_LOG"                       && bad "quick: empty QG_MODEL_QUICK must not pin a model" || ok "quick: empty QG_MODEL_QUICK leaves model to config"
+grep -q -- ' -m ' "$QG_STUB_LOG"                       && bad "quick: empty QG_MODEL_QUICK must not pin a model" || ok "quick: empty QG_MODEL_QUICK leaves model to config"
 chk "quick: trailer reports config model" "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_MODEL=//p')" "config"
 : > "$QG_STUB_LOG"
 out=$(PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --standard --pass t 2>/dev/null)
@@ -393,7 +393,7 @@ cat > "$STUB_DIR/codex" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >> "$QG_STUB_LOG"
 case "$*" in
-  *sandbox_mode*) printf "error: unexpected argument '-c' found\n" >&2; exit 2 ;;
+  *"-s read-only"*) printf "error: unexpected argument '-s' found\n" >&2; exit 2 ;;
 esac
 out=""; prev=""
 for a in "$@"; do if [ "$prev" = "-o" ]; then out="$a"; fi; prev="$a"; done
