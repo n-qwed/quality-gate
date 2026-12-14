@@ -230,9 +230,23 @@ an answer key, `bench/answer-key*.json`, that `score.sh` reads:
 | `make-fixture-auth.sh` | OIDC login, sessions and JWT verification |
 | `make-fixture-cross.sh` | Terraform and Lambda code that only fail together |
 
-The last three have each been reviewed once, to check their keys; the comparison
-above used the first two. `score.sh` matches findings by cited place and
-wording, so read `score.sh -v` before trusting a miss or a decoy hit.
+The comparison above used the first two. The last three were compared the same
+way afterwards (18 reviews, Codex CLI 0.177.4) and did not separate the models
+either:
+
+| | `gpt-6.2-astra` | `gpt-6.3-astra` |
+| --- | --- | --- |
+| Planted defects found (Terraform / auth / cross-layer, 3 reviews each) | 24/24, 24/24, 24/24 | 24/24, 24/24, 24/24 |
+| Critical defects rated P0 (4 defects, 3 reviews each) | 3/12 | 3/12 |
+| Findings on correct decoy code | 0 | 0 |
+| Valid findings beyond the planted defects | 30 | 20 |
+| Time, quick, per fixture | 62 / 55 / 51 s | 58 / 63 / 56 s |
+| Time, standard, per fixture | 75 / 70 / 62 s | 64 / 62 / 59 s |
+| Time, full, per fixture | 93 / 126 / 89 s | 71 / 96 / 72 s |
+
+`score.sh` matches findings by cited place and wording, so read `score.sh -v`
+before trusting a miss or a decoy hit. A miss marked `?` has a finding at the
+same place that the key's wording did not match.
 
 #### Earlier comparison
 
