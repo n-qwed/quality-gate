@@ -176,9 +176,9 @@ CLI works once the overrides name a model it supports.
 ### Why `gpt-6.3-astra`
 
 `gpt-6.3-astra` was compared with the previous default, `gpt-6.2-astra`, using
-the benchmark in `bench/`: 12 reviews with Codex CLI 0.177.4, one for each
-model, mode and fixture. The fixtures are throwaway repositories with planted
-defects. The hard one hides subtle, mostly cross-file defects among correct
+a benchmark that is kept outside this repository: 12 reviews with Codex CLI
+0.177.4, one for each model, mode and fixture. The fixtures are throwaway
+repositories with planted defects. The hard one hides subtle, mostly cross-file defects among correct
 code (a signature check that accepts mismatched lengths, session expiry written
 in ms but checked in s, a cache that skips the ownership check, a transaction
 update sent through the pool).
@@ -210,51 +210,13 @@ Not yet measured: how much of the Codex usage limit a review consumes compared
 with `gpt-6.1-sol`. An earlier frontier model (`gpt-6-astra`) used about five
 times as much, so watch the weekly limit.
 
-To repeat the comparison when a new model comes out:
-
-```bash
-MODELS="gpt-6.3-astra <new-model>" RUN_ID=r3 bench/run-bench.sh
-RUN_ID=r3 bench/score.sh       # found, missed and underrated defects per review
-RUN_ID=r3 bench/summarize.sh   # time and commands
-RUN_ID=r3 bench/usage.sh       # tokens
-```
-
-`FIXTURE=` selects what is reviewed. Each fixture has planted defects (eight,
-or six in the diluted one) and an answer key, `bench/answer-key*.json`, that
-`score.sh` reads:
-
-| `FIXTURE=` | Change under review |
-| --- | --- |
-| `make-fixture.sh` (default) | Node.js API, plain defects |
-| `make-fixture-hard.sh` | Node.js API, subtle and mostly cross-file defects |
-| `make-fixture-terraform.sh` | Terraform for AWS: IAM, S3 and CloudFront, RDS, API Gateway, WAF |
-| `make-fixture-auth.sh` | OIDC login, sessions and JWT verification |
-| `make-fixture-cross.sh` | Terraform and Lambda code that only fail together |
-| `make-fixture-diluted.sh` | A large, working change (about 1,900 lines in 27 files) with six defects |
-
-The comparison above used the first two. The last three were compared the same
-way afterwards (18 reviews, Codex CLI 0.177.4) and did not separate the models
-either:
-
-| | `gpt-6.2-astra` | `gpt-6.3-astra` |
-| --- | --- | --- |
-| Planted defects found (Terraform / auth / cross-layer, 3 reviews each) | 24/24, 24/24, 24/24 | 24/24, 24/24, 24/24 |
-| Critical defects rated P0 (4 defects, 3 reviews each) | 3/12 | 3/12 |
-| Findings on correct decoy code | 0 | 0 |
-| Valid findings beyond the planted defects | 30 | 20 |
-| Time, quick, per fixture | 62 / 55 / 51 s | 58 / 63 / 56 s |
-| Time, standard, per fixture | 75 / 70 / 62 s | 64 / 62 / 59 s |
-| Time, full, per fixture | 93 / 126 / 89 s | 71 / 96 / 72 s |
-
-The diluted fixture asks whether fewer defects in more code separate the models.
-They do not: in six reviews both models found all six defects in every mode,
-quick included (18/18 each, no finding on decoy code, 56–105 s). Its sources
-are files under `bench/fixtures/diluted/`, not here-documents; the tests of the
-fixture itself pass (`node --test` in a built copy).
-
-`score.sh` matches findings by cited place and wording, so read `score.sh -v`
-before trusting a miss or a decoy hit. A miss marked `?` has a finding at the
-same place that the key's wording did not match.
+Four more fixtures were compared the same way afterwards (24 reviews):
+Terraform for AWS, an OIDC login, defects that only show when Terraform and
+Lambda code are read together, and a large working change with few defects.
+They did not separate the models either. Both found every planted defect in
+every mode and raised nothing on the correct decoy code; `gpt-6.2-astra`
+reported more findings beyond the planted defects, and `gpt-6.3-astra` was
+faster in standard mode.
 
 #### Earlier comparison
 
