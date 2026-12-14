@@ -130,11 +130,17 @@ nothing. `/qg:gate` takes this path by itself when a task changed documentation
 only.
 
 Markdown that instructs an agent is treated as code and always needs the full
-gate: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md`, and any file under a
-dot-directory (`.claude/`, `.github/`) or under `skills/`, `commands/` or
-`agents/`. Renames are checked as a deletion plus an addition, so renaming a
-code file to `README.md` is refused. Symlinks, executable files and submodule
-changes are refused whatever their name.
+gate: `CLAUDE.md`, `AGENTS.md`, `AGENTS.override.md`, `AGENT.md`, `GEMINI.md`,
+`SKILL.md`, `copilot-instructions.md`, and any file under a dot-directory
+(`.claude/`, `.github/`) or under `skills/`, `commands/` or `agents/`. Renames
+are checked as a deletion plus an addition, so renaming a code file to
+`README.md` is refused. Symlinks, executable files and submodule changes are
+refused whatever their name. The whole index is checked, from any directory and
+whatever `diff.relative` is set to.
+
+That list holds known names; it cannot know what an agent reads. An ordinary
+document that `CLAUDE.md` imports with `@path`, or tells the agent to read, is
+still committed without a review.
 
 ## Seeing it work
 
@@ -272,7 +278,7 @@ tests/verify.sh
 Run it from a clone, or from the marketplace copy at
 `~/.claude/plugins/marketplaces/quality-gate/`.
 
-Runs ~221 checks in throwaway repositories and deletes them afterwards; it never
+Runs ~227 checks in throwaway repositories and deletes them afterwards; it never
 touches a real repository. Codex is stubbed for the invocation tests, so the
 suite needs no network, no tokens, and finishes in seconds. It covers the
 default-OFF contract, hook allow/deny decisions, marker invisibility to

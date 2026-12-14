@@ -171,9 +171,11 @@ $QG/cmux-status.sh phase Completed
 The script decides, not you. It commits only when every staged file is a
 regular `*.md`, `*.markdown`, `*.rst` or `*.adoc` file, and otherwise refuses,
 lists the other files and commits nothing. Agent instructions count as code and
-are always refused: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md`, and any
-file under a dot-directory (`.claude/`, `.github/`) or under `skills/`,
-`commands/` or `agents/`.
+are always refused: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md` and the
+like, and any file under a dot-directory (`.claude/`, `.github/`) or under
+`skills/`, `commands/` or `agents/`. If a document of this task is one that
+`CLAUDE.md` or `AGENTS.md` imports or tells the agent to read, treat it as an
+instruction too and run the full gate.
 
 If it refuses, continue with Phase 2 for the whole change. Never unstage a file
 that belongs to the task, or split the task into two commits, to get the
