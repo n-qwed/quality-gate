@@ -374,7 +374,7 @@ $QG/approve-commit.sh
 ```
 
 This freezes the reviewed state: it records the current `HEAD` and the SHA-256 of
-`git diff --cached --binary` into `git rev-parse --git-path quality-gate-approved`
+the staged diff (the whole index) into `git rev-parse --git-path quality-gate-approved`
 (with `sha256sum`/`shasum` auto-detected).
 
 After this point, **do not touch the code, the index, or HEAD.** Any edit

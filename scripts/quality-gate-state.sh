@@ -86,9 +86,25 @@ qg_sha256() {
   fi
 }
 
+# What the index is compared against: HEAD, or the empty tree before the first
+# commit of a repository.
+qg_index_base() {
+  git rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null \
+    || git hash-object -t tree /dev/null 2>/dev/null
+}
+
 # SHA-256 of the exact staged diff (binary-safe).
+#
+# The index is read with plumbing (diff-index) on purpose: `git commit` commits
+# the whole index, so the hash must cover the whole index too. `git diff`
+# honours diff.relative, which hides every staged path outside the current
+# directory, and diff.external, which replaces the patch with whatever a
+# program prints. Either one made different staged content hash the same.
 qg_staged_diff_sha() {
-  git diff --cached --binary | qg_sha256
+  local base
+  base=$(qg_index_base) || return 1
+  git diff-index --cached --binary --no-renames --no-textconv --no-ext-diff \
+    --ignore-submodules=none "$base" | qg_sha256
 }
 
 qg_head_sha() {
@@ -96,7 +112,9 @@ qg_head_sha() {
 }
 
 qg_has_staged_changes() {
-  ! git diff --cached --quiet
+  local base
+  base=$(qg_index_base) || return 1
+  ! git diff-index --cached --quiet --ignore-submodules=none "$base"
 }
 
 qg_remove_review_artifacts() {

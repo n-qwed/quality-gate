@@ -320,6 +320,37 @@ chk "docs-only: works as the first commit of a repository" "$?" "0"
 OUT=$(cd "$OFF" && "$QG/commit-reviewed.sh" --docs-only -m "docs: x" 2>&1); RC=$?
 chk "docs-only: gate OFF -> precondition failure" "$RC" "2"
 
+printf '\n== 9c. the reviewed path covers the whole index ==\n'
+# `git diff` honours diff.relative: from a subdirectory it hides every staged
+# path outside of it (regression: the approval hash did not cover those paths).
+git config diff.relative true
+printf 'guide v3\n' > "docs/My Guide.MD"; git add "docs/My Guide.MD"
+cd docs || exit 1
+"$QG/approve-commit.sh" >/dev/null
+printf 'v8\n' > ../app.txt; git add ../app.txt        # staged after the approval
+OUT=$("$QG/commit-reviewed.sh" -m "must be refused" 2>&1); RC=$?
+cd "$REPO" || exit 1
+chk "diff.relative: file staged outside the directory after approval -> refused" "$RC" "1"
+printf '%s' "$OUT" | grep -q 'staged diff changed after Codex approval' && ok "diff.relative: correct drift message" || bad "diff.relative: wrong message: $OUT"
+git restore --staged "docs/My Guide.MD"; git checkout -q -- "docs/My Guide.MD"
+OUT=$(cd docs && "$QG/approve-commit.sh" 2>&1); RC=$?
+chk "diff.relative: approval from a subdirectory sees a file staged outside of it" "$RC" "0"
+printf '%s' "$OUT" | grep -q '^    app.txt$' && ok "diff.relative: approval lists that file" || bad "diff.relative: file not listed: $OUT"
+OUT=$(cd docs && "$QG/commit-reviewed.sh" -m "feat: bump app to v8" 2>&1); RC=$?
+chk "diff.relative: reviewed commit from a subdirectory succeeds" "$RC" "0"
+git config --unset diff.relative
+
+# diff.external replaces the patch with whatever a program prints; `true` prints
+# nothing (regression: every staged diff then had the same hash).
+git config diff.external true
+printf 'v9\n' > app.txt; git add app.txt
+"$QG/approve-commit.sh" >/dev/null
+printf 'v10\n' > app.txt; git add app.txt
+OUT=$("$QG/commit-reviewed.sh" -m "must be refused" 2>&1); RC=$?
+chk "diff.external: change staged after approval -> refused" "$RC" "1"
+git config --unset diff.external
+git reset -q; git checkout -q -- .
+
 printf '\n== 10. git worktree ==\n'
 git worktree add -q "$TMPROOT/wt" -b wtbranch >/dev/null 2>&1
 if [ -d "$TMPROOT/wt" ]; then
@@ -460,6 +491,41 @@ FP="$(cd "$SREPO" && "$QG/quality-gate-state.sh" marker-path | sed 's/quality-ga
 R=$(: > "$QG_STUB_LOG"; out=$(PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --quick --pass t --skip-unchanged 2>/dev/null); printf '%s %s\n' "$?" "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_STATUS=//p')")
 chk "--skip-unchanged reuses the review" "$R" "0 unchanged"
 [ ! -s "$QG_STUB_LOG" ] && ok "--skip-unchanged did not invoke codex at all" || bad "codex was invoked despite unchanged content"
+
+# The review runs from the top level: the same fingerprint from a subdirectory,
+# and an untracked file outside of it still invalidates the reuse.
+mkdir -p "$SREPO/sub"
+# skip_from_sub -> status of a --skip-unchanged review started in sub/
+skip_from_sub() {
+  : > "$QG_STUB_LOG"
+  ( cd "$SREPO/sub" && PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --quick --pass t --skip-unchanged 2>/dev/null ) \
+    | sed -n 's/^QG_CODEX_STATUS=//p'
+}
+chk "fingerprint is the same from a subdirectory" "$(skip_from_sub)" "unchanged"
+printf 'new\n' > "$SREPO/outside.txt"
+chk "untracked file outside the subdirectory forces a fresh review" "$(skip_from_sub)" "ok"
+[ -s "$QG_STUB_LOG" ] && ok "codex was invoked for the changed content" || bad "codex was not invoked for changed content"
+
+# The fingerprint describes the working tree, a commit takes the index.
+# skip_review -> status of a --skip-unchanged review in the current directory
+skip_review() {
+  : > "$QG_STUB_LOG"
+  PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --quick --pass t --skip-unchanged 2>/dev/null \
+    | sed -n 's/^QG_CODEX_STATUS=//p'
+}
+git add s.txt
+chk "staging a reviewed file as it is keeps the review" "$(skip_review)" "unchanged"
+# regression: other content staged, then the reviewed content put back
+printf 'unreviewed\n' > s.txt; git add s.txt; printf 'v2\n' > s.txt
+chk "staged content that differs from the working tree forces a fresh review" "$(skip_review)" "ok"
+chk "that state, once reviewed, is reused" "$(skip_review)" "unchanged"
+
+# regression: before the first commit there is no HEAD to compare against
+FREPO="$TMPROOT/firstrepo"; mkdir -p "$FREPO"
+R=$( cd "$FREPO" && git init -q -b main . && "$QG/quality-gate-state.sh" enable >/dev/null \
+     && printf 'one\n' > a.txt && git add a.txt && skip_review >/dev/null \
+     && printf 'two\n' > a.txt && git add a.txt && skip_review )
+chk "first commit: changed staged content forces a fresh review" "$R" "ok"
 
 # model overrides: QG_MODEL_<MODE> replaces the default; empty string unpins.
 : > "$QG_STUB_LOG"

@@ -40,7 +40,7 @@ MARKER=$(qg_approval_marker) || qg_die "Could not resolve the approval marker pa
 # Record the working-tree state as well, purely for diagnostics.
 UNSTAGED_COUNT=$(git diff --name-only | wc -l | tr -d ' ')
 UNTRACKED_COUNT=$(git ls-files --others --exclude-standard | wc -l | tr -d ' ')
-STAGED_FILES=$(git diff --cached --name-only)
+STAGED_FILES=$(git diff-index --cached --name-only --no-renames --ignore-submodules=none "$(qg_index_base)")
 
 umask 077
 {

@@ -112,6 +112,15 @@ if ! qg_in_repo; then
   exit 2
 fi
 
+# Everything below runs from the top level, so that the fingerprint and Codex
+# see the whole repository: from a subdirectory `git ls-files --others` lists
+# only the files below it, and diff.relative restricts `git diff` the same way.
+QG_TOP=$(qg_repo_root) && [ -n "$QG_TOP" ] && cd "$QG_TOP" || {
+  qg_err "Could not change to the top level of the repository."
+  trailer "not-a-repo" "-" ""
+  exit 2
+}
+
 if ! qg_is_enabled; then
   qg_err "Quality Gate is disabled for this repository. Run /qg:enable first."
   trailer "gate-off" "-" ""
@@ -149,19 +158,40 @@ emit_review() {
 }
 
 # Fingerprint of everything `codex exec review --uncommitted` looks at:
-# tracked changes against HEAD plus the content of untracked files.
+# tracked changes against HEAD (the empty tree before the first commit) plus
+# the content of untracked files.
+#
+# Those two describe the working tree, while a commit takes the index. So the
+# fingerprint also holds every staged entry whose content is not the content in
+# the working tree, e.g. a file staged and then changed back. Staging a file as
+# it is adds nothing, which keeps the fingerprint stable across `git add`.
+#
+# Fails, which disables the reuse, when Git cannot be read.
 qg_uncommitted_fingerprint() {
+  local base staged worktree
+  base=$(qg_index_base) || return 1
+  # ":<modes> <base blob> <blob> <status><TAB>path" per changed path. The second
+  # list names the index blob only where the working tree still matches it.
+  staged=$(git diff-index --cached --raw --no-renames --ignore-submodules=none "$base") || return 1
+  worktree=$(git diff-index --raw --no-renames --ignore-submodules=none "$base") || return 1
   {
-    git diff HEAD --binary 2>/dev/null
-    git ls-files --others --exclude-standard -z 2>/dev/null \
+    printf 'base=%s\n' "$base"
+    git diff "$base" --binary --no-textconv --no-ext-diff --ignore-submodules=none || exit 1
+    git ls-files --others --exclude-standard -z \
       | while IFS= read -r -d '' f; do
           printf '\n--- untracked: %s ---\n' "$f"
           cat -- "$f" 2>/dev/null
         done
+    printf '\n--- staged, not in the working tree ---\n'
+    # No trailing newline from printf: an empty list must stay empty, not
+    # become one empty line. sort ends the last line itself.
+    LC_ALL=C comm -23 <(printf '%s' "$staged" | LC_ALL=C sort) \
+                      <(printf '%s' "$worktree" | LC_ALL=C sort)
   } | qg_sha256
 }
 
-CURRENT_FP=$(qg_uncommitted_fingerprint 2>/dev/null || echo "")
+# No fingerprint (empty) means: never reuse, and record nothing.
+CURRENT_FP=$(qg_uncommitted_fingerprint 2>/dev/null) || CURRENT_FP=""
 
 # --- reuse an identical previous review -------------------------------------
 if [ "$SKIP_UNCHANGED" -eq 1 ] && [ -n "$CURRENT_FP" ] \
