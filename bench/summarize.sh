@@ -1,6 +1,9 @@
 #!/bin/bash
 # Prints one row per run: mode, model, exit, seconds, tokens, commands run,
 # and whether Codex read anything outside the fixture repository.
+# The token columns read 0 for reviews: with Codex CLI 0.177.4 the event stream
+# reports zero usage for a review. usage.sh reads the real numbers from the
+# session logs.
 set -uo pipefail
 OUT="$(cd "$(dirname "$0")" && pwd)/results/${RUN_ID:-r1}"
 {
