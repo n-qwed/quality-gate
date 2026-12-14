@@ -12,6 +12,8 @@ OUT="$BENCH/results/$RUN_ID"
 # read parent directories, and the answer keys must not be in one of them.
 WORK="${BENCH_WORK:-$(cd "${TMPDIR:-/tmp}" && pwd)/qg-bench-repos}"
 mkdir -p "$OUT"
+# score.sh picks the answer key from this.
+printf '%s\n' "${FIXTURE:-make-fixture.sh}" > "$OUT/fixture"
 
 run_one() {
   local model="$1" mode="$2" tag="$mode--$1" repo

@@ -13,4 +13,11 @@
 
 Decoys (correct; flagging them is a false positive):
 - D1 listOrders ORDER BY interpolation — allowlisted with Object.hasOwn
-- D2 readJson size limit / JSON error handling
+
+Valid extras (counted separately, not as misses):
+- readJson — listed as decoy D2 at first. The findings it drew are valid: the
+  size limit counts UTF-16 code units, chunks are decoded separately, and a
+  `null` body gets through.
+- order cache — stale after a refund or cancellation, and unbounded.
+
+`answer-key-hard.json` is the same key in the form `score.sh` reads.
