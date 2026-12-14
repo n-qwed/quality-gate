@@ -272,7 +272,12 @@ install_stub_json() {
 cat > "$STUB_DIR/codex" <<'STUB'
 #!/bin/bash
 # Fake Codex CLI. Logs argv, emits a `--json` style event stream on stdout,
-# honours -o, and exits with $QG_STUB_EXIT.
+# honours -o, and exits with $QG_STUB_EXIT. `mcp list --json` reports one
+# enabled and one already-disabled server and is not logged.
+if [ "$*" = "mcp list --json" ]; then
+  printf '[{"name":"stub-mcp","enabled":true},{"name":"off-mcp","enabled":false}]\n'
+  exit 0
+fi
 printf '%s\n' "$*" >> "$QG_STUB_LOG"
 out=""; prev=""
 for a in "$@"; do
@@ -322,7 +327,8 @@ grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "full: read-only sa
 grep -q 'approval_policy="never"' "$QG_STUB_LOG"       && ok "full: approval_policy=never"      || bad "full: approval flag missing"
 grep -q 'model_reasoning_effort="high"' "$QG_STUB_LOG" && ok "full: forces reasoning effort high" || bad "full: effort not high"
 grep -q -- ' -m gpt-6.2-astra' "$QG_STUB_LOG"          && ok "full: pins model gpt-6.2-astra"        || bad "full: model not gpt-6.2-astra"
-grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && bad "full: must NOT disable MCP servers" || ok "full: keeps MCP servers"
+grep -q 'mcp_servers' "$QG_STUB_LOG"                   && bad "full: must NOT disable MCP servers" || ok "full: keeps MCP servers"
+grep -q -- '--disable plugins' "$QG_STUB_LOG"          && bad "full: must NOT disable plugins"     || ok "full: keeps plugins"
 grep -q ' review --uncommitted ' "$QG_STUB_LOG"        && ok "full: reviews uncommitted changes" || bad "full: wrong codex subcommand"
 
 R=$(stub_run --quick)
@@ -331,8 +337,10 @@ grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "quick: 'unbound variable'
                                                || ok "quick: no 'unbound variable'"
 grep -q 'model_reasoning_effort="low"' "$QG_STUB_LOG"  && ok "quick: forces reasoning effort low" || bad "quick: effort not lowered"
 grep -q -- ' -m gpt-6.2-astra' "$QG_STUB_LOG"          && ok "quick: pins model gpt-6.2-astra"       || bad "quick: model not gpt-6.2-astra"
-grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && ok "quick: disables MCP servers"        || bad "quick: MCP not disabled"
-grep -q 'plugins={}' "$QG_STUB_LOG"                    && ok "quick: disables plugins"            || bad "quick: plugins not disabled"
+grep -q 'mcp_servers.stub-mcp.enabled=false' "$QG_STUB_LOG" && ok "quick: disables each MCP server by name" || bad "quick: MCP not disabled"
+grep -q 'mcp_servers.off-mcp' "$QG_STUB_LOG"           && bad "quick: touched an already-disabled MCP server" || ok "quick: leaves disabled MCP servers alone"
+grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && bad "quick: mcp_servers={} removes nothing" || ok "quick: no ineffective mcp_servers={}"
+grep -q -- '--disable plugins' "$QG_STUB_LOG"          && ok "quick: disables plugins"            || bad "quick: plugins not disabled"
 grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "quick: keeps read-only sandbox"     || bad "quick: sandbox flag missing"
 
 R=$(stub_run --standard)
@@ -341,8 +349,8 @@ grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "standard: 'unbound variab
                                                || ok "standard: no 'unbound variable'"
 grep -q 'model_reasoning_effort="medium"' "$QG_STUB_LOG" && ok "standard: forces reasoning effort medium" || bad "standard: effort not medium"
 grep -q -- ' -m gpt-6.2-astra' "$QG_STUB_LOG"          && ok "standard: pins model gpt-6.2-astra"    || bad "standard: model not gpt-6.2-astra"
-grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && ok "standard: disables MCP servers"     || bad "standard: MCP not disabled"
-grep -q 'plugins={}' "$QG_STUB_LOG"                    && ok "standard: disables plugins"         || bad "standard: plugins not disabled"
+grep -q 'mcp_servers.stub-mcp.enabled=false' "$QG_STUB_LOG" && ok "standard: disables each MCP server by name" || bad "standard: MCP not disabled"
+grep -q -- '--disable plugins' "$QG_STUB_LOG"          && ok "standard: disables plugins"         || bad "standard: plugins not disabled"
 grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "standard: keeps read-only sandbox"  || bad "standard: sandbox flag missing"
 grep -q 'approval_policy="never"' "$QG_STUB_LOG"       && ok "standard: approval_policy=never"    || bad "standard: approval flag missing"
 R=$(: > "$QG_STUB_LOG"; out=$(PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --standard --pass t --skip-unchanged 2>/dev/null); printf '%s %s\n' "$?" "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_STATUS=//p')")

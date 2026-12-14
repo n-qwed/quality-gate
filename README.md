@@ -159,7 +159,9 @@ payments, migrations, deletion paths, and large diffs.
 
 The model per mode can be overridden with `QG_MODEL_FULL`, `QG_MODEL_STANDARD`
 and `QG_MODEL_QUICK`. Setting one to the empty string leaves the model to
-`~/.codex/config.toml`; the reasoning effort stays pinned per mode. To go back
+`~/.codex/config.toml`; the reasoning effort stays pinned per mode. Standard
+and quick mode switch off plugins and every configured MCP server for the
+review only; `config.toml` itself is still read and never modified. To go back
 to the previous default, for example:
 
 ```zsh

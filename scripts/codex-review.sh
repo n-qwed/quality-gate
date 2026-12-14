@@ -270,9 +270,16 @@ CODEX_ARGS=(exec -s read-only -c 'approval_policy="never"')
 CODEX_ARGS+=(-c "model_reasoning_effort=\"$EFFORT\"")
 
 # Quick/standard drop MCP servers and plugins, which only add startup latency
-# to a review.
+# to a review. `-c mcp_servers={}` merges into the config and removes nothing,
+# so each configured server is switched off by name.
 case "$MODE" in
-  quick|standard) CODEX_ARGS+=(-c 'mcp_servers={}' -c 'plugins={}') ;;
+  quick|standard)
+    CODEX_ARGS+=(--disable plugins)
+    while IFS= read -r mcp_name; do
+      [ -n "$mcp_name" ] && CODEX_ARGS+=(-c "mcp_servers.$mcp_name.enabled=false")
+    done < <(codex mcp list --json 2>/dev/null \
+             | jq -r '.[] | select(.enabled != false) | .name | select(test("^[A-Za-z0-9_-]+$"))' 2>/dev/null)
+    ;;
 esac
 
 # NOTE: `codex exec review --uncommitted` rejects a custom PROMPT argument,
