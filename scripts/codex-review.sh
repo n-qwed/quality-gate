@@ -346,10 +346,27 @@ elif [ -s "$STDOUT_FILE" ] && command -v jq >/dev/null 2>&1; then
 fi
 
 # --- classify ----------------------------------------------------------------
+# With --json the reason for a failure (unsupported model, usage limit, auth)
+# is an event on stdout; stderr often holds only unrelated warnings.
+show_failure_detail() {
+  local reasons=""
+  if [ -s "$STDOUT_FILE" ] && command -v jq >/dev/null 2>&1; then
+    reasons=$(jq -r 'select(.type=="error" or .type=="turn.failed")
+                     | .message // .error.message // empty' "$STDOUT_FILE" 2>/dev/null \
+              | awk '!seen[$0]++' | head -n 5)
+  fi
+  if [ -n "$reasons" ]; then
+    { printf -- '--- codex error ---\n'; printf '%s\n' "$reasons"; } >&2
+  fi
+  if [ -s "$STDERR_FILE" ]; then
+    { printf -- '--- codex stderr (tail) ---\n'; tail -n 40 "$STDERR_FILE"; } >&2
+  fi
+}
+
 if [ "$CODEX_RC" -eq 124 ]; then
   rm -f "$FINGERPRINT_FILE"
   qg_err "Codex review timed out after ${TIMEOUT_SECS}s. Do NOT proceed to commit."
-  [ -s "$STDERR_FILE" ] && { printf -- '--- codex stderr (tail) ---\n'; tail -n 40 "$STDERR_FILE"; } >&2
+  show_failure_detail
   trailer "timeout" "$CODEX_RC" "$REVIEW_FILE"
   exit 124
 fi
@@ -357,7 +374,7 @@ fi
 if [ "$CODEX_RC" -ne 0 ]; then
   rm -f "$FINGERPRINT_FILE"
   qg_err "Codex exited with status ${CODEX_RC}. Treat this as a failed review; do NOT proceed to commit."
-  [ -s "$STDERR_FILE" ] && { printf -- '--- codex stderr (tail) ---\n'; tail -n 40 "$STDERR_FILE"; } >&2
+  show_failure_detail
   [ "$REVIEW_BODY_BYTES" -gt 0 ] && emit_review
   trailer "error" "$CODEX_RC" "$REVIEW_FILE"
   exit 5
@@ -366,7 +383,7 @@ fi
 if [ "$REVIEW_BODY_BYTES" -eq 0 ]; then
   rm -f "$FINGERPRINT_FILE"
   qg_err "Codex exited 0 but produced no review output. Empty output is NOT a pass."
-  [ -s "$STDERR_FILE" ] && { printf -- '--- codex stderr (tail) ---\n'; tail -n 40 "$STDERR_FILE"; } >&2
+  show_failure_detail
   trailer "empty" "$CODEX_RC" "$REVIEW_FILE"
   exit 4
 fi

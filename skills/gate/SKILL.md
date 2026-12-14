@@ -218,7 +218,8 @@ already saw, so that review still applies. For anything else:
 $QG/cmux-status.sh error "Codex review failed: <status>"
 ```
 
-then stop and report the status, the exit code, and the stderr tail to the user.
+then stop and report the status, the exit code, and the error and stderr
+output the script printed to the user.
 **Never fall back to reviewing the code yourself and calling the gate passed** —
 the whole point is an independent reviewer.
 

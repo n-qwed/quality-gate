@@ -291,6 +291,11 @@ printf '{"type":"item.completed","item":{"type":"command_execution","command":"/
 if [ "${QG_STUB_NO_AGENT_MSG:-0}" != "1" ]; then
   printf '{"type":"item.completed","item":{"type":"agent_message","text":"Stubbed review: no blocking issues found."}}\n'
 fi
+if [ "${QG_STUB_ERROR_EVENT:-0}" = "1" ]; then
+  printf '{"type":"error","message":"The stub model is not supported."}\n'
+  printf '{"type":"turn.failed","error":{"message":"The stub model is not supported."}}\n'
+  exit 1
+fi
 printf '{"type":"turn.completed"}\n'
 if [ -n "$out" ] && [ "${QG_STUB_EMPTY:-0}" != "1" ]; then
   printf 'Stubbed review: no blocking issues found.\n' > "$out"
@@ -394,6 +399,12 @@ R=$(QG_STUB_EMPTY=1 QG_STUB_NO_AGENT_MSG=1 stub_run --full)
 chk "empty codex output is not a pass"  "$R" "4 empty"
 R=$(QG_STUB_EXIT=3 stub_run --full)
 chk "codex non-zero exit is not a pass" "$R" "5 error"
+
+# With --json the reason for a failure is an event on stdout, not stderr.
+R=$(QG_STUB_ERROR_EVENT=1 stub_run --full)
+chk "codex error event is not a pass"   "$R" "5 error"
+grep -q -- '--- codex error ---' "$TMPROOT/stub.err"  && ok "failure shows the codex error section" || bad "codex error section missing"
+chk "failure reason shown once"         "$(grep -c 'The stub model is not supported.' "$TMPROOT/stub.err")" "1"
 
 # A CLI that rejects the arguments is a failed review. It must not be retried
 # with fewer arguments: that would drop the read-only sandbox.
