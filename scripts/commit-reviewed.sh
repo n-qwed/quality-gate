@@ -88,9 +88,7 @@ qg_staged_non_docs() {
   local meta path old new status lower doc base
   QG_STAGED_COUNT=0
   QG_NON_DOCS=""
-  # No HEAD yet (first commit): compare against the empty tree.
-  base=$(git rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) \
-    || base=$(git hash-object -t tree /dev/null 2>/dev/null) || base=""
+  base=$(qg_index_base) || base=""
   while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
     QG_STAGED_COUNT=$((QG_STAGED_COUNT + 1))
     # meta = ":<old mode> <new mode> <old sha> <new sha> <status>"

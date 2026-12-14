@@ -320,6 +320,37 @@ chk "docs-only: works as the first commit of a repository" "$?" "0"
 OUT=$(cd "$OFF" && "$QG/commit-reviewed.sh" --docs-only -m "docs: x" 2>&1); RC=$?
 chk "docs-only: gate OFF -> precondition failure" "$RC" "2"
 
+printf '\n== 9c. the reviewed path covers the whole index ==\n'
+# `git diff` honours diff.relative: from a subdirectory it hides every staged
+# path outside of it (regression: the approval hash did not cover those paths).
+git config diff.relative true
+printf 'guide v3\n' > "docs/My Guide.MD"; git add "docs/My Guide.MD"
+cd docs || exit 1
+"$QG/approve-commit.sh" >/dev/null
+printf 'v8\n' > ../app.txt; git add ../app.txt        # staged after the approval
+OUT=$("$QG/commit-reviewed.sh" -m "must be refused" 2>&1); RC=$?
+cd "$REPO" || exit 1
+chk "diff.relative: file staged outside the directory after approval -> refused" "$RC" "1"
+printf '%s' "$OUT" | grep -q 'staged diff changed after Codex approval' && ok "diff.relative: correct drift message" || bad "diff.relative: wrong message: $OUT"
+git restore --staged "docs/My Guide.MD"; git checkout -q -- "docs/My Guide.MD"
+OUT=$(cd docs && "$QG/approve-commit.sh" 2>&1); RC=$?
+chk "diff.relative: approval from a subdirectory sees a file staged outside of it" "$RC" "0"
+printf '%s' "$OUT" | grep -q '^    app.txt$' && ok "diff.relative: approval lists that file" || bad "diff.relative: file not listed: $OUT"
+OUT=$(cd docs && "$QG/commit-reviewed.sh" -m "feat: bump app to v8" 2>&1); RC=$?
+chk "diff.relative: reviewed commit from a subdirectory succeeds" "$RC" "0"
+git config --unset diff.relative
+
+# diff.external replaces the patch with whatever a program prints; `true` prints
+# nothing (regression: every staged diff then had the same hash).
+git config diff.external true
+printf 'v9\n' > app.txt; git add app.txt
+"$QG/approve-commit.sh" >/dev/null
+printf 'v10\n' > app.txt; git add app.txt
+OUT=$("$QG/commit-reviewed.sh" -m "must be refused" 2>&1); RC=$?
+chk "diff.external: change staged after approval -> refused" "$RC" "1"
+git config --unset diff.external
+git reset -q; git checkout -q -- .
+
 printf '\n== 10. git worktree ==\n'
 git worktree add -q "$TMPROOT/wt" -b wtbranch >/dev/null 2>&1
 if [ -d "$TMPROOT/wt" ]; then
