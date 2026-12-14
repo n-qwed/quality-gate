@@ -88,6 +88,7 @@ chk "git -c k=v commit                 -> deny"  "$(hook_decision "$REPO" 'git -
 chk "chained  ... && git commit        -> deny"  "$(hook_decision "$REPO" 'npm test && git commit -m x')" "deny"
 chk "wrapper + smuggled git commit     -> deny"  "$(hook_decision "$REPO" "$QG/commit-reviewed.sh -m x && git commit -m y")" "deny"
 chk "commit-reviewed.sh                -> allow" "$(hook_decision "$REPO" "$QG/commit-reviewed.sh -m 'fix: x'")" "allow"
+chk "commit-reviewed.sh --docs-only    -> allow" "$(hook_decision "$REPO" "$QG/commit-reviewed.sh --docs-only -m 'docs: x'")" "allow"
 chk "git status                        -> allowed" "$(hook_decision "$REPO" 'git status --short')" "none"
 chk "git add                           -> allowed" "$(hook_decision "$REPO" 'git add app.txt')" "none"
 chk "git log | grep commit             -> allowed" "$(hook_decision "$REPO" 'git log --oneline | grep commit')" "none"
@@ -227,6 +228,84 @@ printf '\n== 9. clear-approval keeps the gate ON ==\n'
 [ ! -f "$APPROVAL" ] && ok "approval cleared" || bad "approval not cleared"
 "$QG/quality-gate-state.sh" enabled && ok "gate still ON after clear-approval" || bad "clear-approval disabled the gate"
 "$QG/clear-approval.sh" >/dev/null 2>&1; chk "clear-approval idempotent" "$?" "0"
+
+printf '\n== 9b. documentation-only commit (no review) ==\n'
+git commit -qm "flush the staged app.txt"      # start from a clean index
+# docs_try <message> -> sets OUT / RC
+docs_try() { OUT=$("$QG/commit-reviewed.sh" --docs-only -m "$1" 2>&1); RC=$?; }
+# docs_refused <label> <path that must be listed>: expects a refusal, no commit
+docs_refused() {
+  local before; before=$(git rev-list --count HEAD)
+  docs_try "docs: must be refused"
+  chk "$1 -> refused" "$RC" "1"
+  printf '%s' "$OUT" | grep -q -- "^  $2\$" && ok "$1 -> lists $2" || bad "$1 -> $2 not listed: $OUT"
+  chk "$1 -> nothing committed" "$(git rev-list --count HEAD)" "$before"
+}
+# back to a clean index and working tree (throwaway repo only)
+docs_reset() { git reset -q; git checkout -q -- .; rm -rf README.md docs skills .github CLAUDE.md link.md run.md app.md; }
+
+docs_try "docs: nothing staged"
+chk "docs-only: nothing staged -> refused" "$RC" "1"
+
+mkdir -p docs
+printf '# Readme\n' > README.md; printf 'guide\n' > "docs/My Guide.MD"; printf 'ref\n' > docs/ref.rst
+git add README.md docs
+BEFORE=$(git rev-list --count HEAD)
+docs_try "docs: add the readme and guides"
+chk "docs-only: docs staged, no approval -> committed" "$RC" "0"
+printf '%s' "$OUT" | grep -q 'Codex review: skipped' && ok "docs-only: output says the review was skipped" || bad "docs-only: wrong output: $OUT"
+chk "docs-only: exactly one commit landed" "$(git rev-list --count HEAD)" "$((BEFORE + 1))"
+chk "docs-only: commit message correct" "$(git log -1 --pretty=%s)" "docs: add the readme and guides"
+chk "docs-only: index clean afterwards" "$(git diff --cached --name-only | wc -l | tr -d ' ')" "0"
+
+printf '# Readme v2\n' > README.md; git rm -q docs/ref.rst; git add README.md
+docs_try "docs: edit one, delete one"
+chk "docs-only: edit + deletion of docs -> committed" "$RC" "0"
+
+printf '# Readme v3\n' > README.md; printf 'v7\n' > app.txt; git add README.md app.txt
+docs_refused "docs-only: docs + code" "app.txt"
+chk "docs-only: refusal keeps the files staged" "$(git diff --cached --name-only | wc -l | tr -d ' ')" "2"
+docs_reset
+
+git mv app.txt app.md
+docs_refused "docs-only: code renamed to .md" "app.txt"
+git mv app.md app.txt; docs_reset
+
+printf 'x\n' > CLAUDE.md; git add CLAUDE.md
+docs_refused "docs-only: CLAUDE.md" "CLAUDE.md"
+docs_reset
+mkdir -p skills/demo; printf 'x\n' > skills/demo/SKILL.md; git add skills
+docs_refused "docs-only: SKILL.md" "skills/demo/SKILL.md"
+docs_reset
+mkdir -p .github; printf 'x\n' > .github/copilot-instructions.md; git add .github
+docs_refused "docs-only: .md in a dot-directory" ".github/copilot-instructions.md"
+docs_reset
+printf 'x\n' > run.md; chmod +x run.md; git add run.md
+docs_refused "docs-only: executable .md" "run.md"
+docs_reset
+ln -s app.txt link.md; git add link.md
+docs_refused "docs-only: symlink named .md" "link.md"
+docs_reset
+
+# A pending approval: untouched by a refusal, cleared once a docs commit moves HEAD.
+printf 'v7\n' > app.txt; git add app.txt
+"$QG/approve-commit.sh" >/dev/null
+docs_try "docs: must be refused"
+[ -f "$APPROVAL" ] && ok "docs-only: refusal leaves a pending approval alone" || bad "docs-only: refusal removed the approval"
+git reset -q; git checkout -q -- .
+printf '# Readme v4\n' > README.md; git add README.md
+docs_try "docs: readme v4"
+chk "docs-only: commits while an approval is pending" "$RC" "0"
+[ ! -f "$APPROVAL" ] && ok "docs-only: stale approval cleared after the commit" || bad "docs-only: stale approval survived"
+
+# First commit of a repository (no HEAD yet).
+NEWREPO="$TMPROOT/newrepo"; mkdir -p "$NEWREPO"
+( cd "$NEWREPO" && git init -q -b main . && git config user.email qg@test.local && git config user.name "QG Test" \
+  && "$QG/quality-gate-state.sh" enable >/dev/null && printf '# New\n' > README.md && git add README.md \
+  && "$QG/commit-reviewed.sh" --docs-only -m "docs: first commit" >/dev/null 2>&1 )
+chk "docs-only: works as the first commit of a repository" "$?" "0"
+OUT=$(cd "$OFF" && "$QG/commit-reviewed.sh" --docs-only -m "docs: x" 2>&1); RC=$?
+chk "docs-only: gate OFF -> precondition failure" "$RC" "2"
 
 printf '\n== 10. git worktree ==\n'
 git worktree add -q "$TMPROOT/wt" -b wtbranch >/dev/null 2>&1
