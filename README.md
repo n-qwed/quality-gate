@@ -283,7 +283,7 @@ tests/verify.sh
 Run it from a clone, or from the marketplace copy at
 `~/.claude/plugins/marketplaces/quality-gate/`.
 
-Runs ~236 checks in throwaway repositories and deletes them afterwards; it never
+Runs ~240 checks in throwaway repositories and deletes them afterwards; it never
 touches a real repository. Codex is stubbed for the invocation tests, so the
 suite needs no network, no tokens, and finishes in seconds. It covers the
 default-OFF contract, hook allow/deny decisions, marker invisibility to
