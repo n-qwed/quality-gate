@@ -492,6 +492,20 @@ R=$(: > "$QG_STUB_LOG"; out=$(PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --qui
 chk "--skip-unchanged reuses the review" "$R" "0 unchanged"
 [ ! -s "$QG_STUB_LOG" ] && ok "--skip-unchanged did not invoke codex at all" || bad "codex was invoked despite unchanged content"
 
+# The review runs from the top level: the same fingerprint from a subdirectory,
+# and an untracked file outside of it still invalidates the reuse.
+mkdir -p "$SREPO/sub"
+# skip_from_sub -> status of a --skip-unchanged review started in sub/
+skip_from_sub() {
+  : > "$QG_STUB_LOG"
+  ( cd "$SREPO/sub" && PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --quick --pass t --skip-unchanged 2>/dev/null ) \
+    | sed -n 's/^QG_CODEX_STATUS=//p'
+}
+chk "fingerprint is the same from a subdirectory" "$(skip_from_sub)" "unchanged"
+printf 'new\n' > "$SREPO/outside.txt"
+chk "untracked file outside the subdirectory forces a fresh review" "$(skip_from_sub)" "ok"
+[ -s "$QG_STUB_LOG" ] && ok "codex was invoked for the changed content" || bad "codex was not invoked for changed content"
+
 # model overrides: QG_MODEL_<MODE> replaces the default; empty string unpins.
 : > "$QG_STUB_LOG"
 out=$(PATH="$STUB_DIR:$PATH" QG_MODEL_FULL="gpt-6.1-sol" "$QG/codex-review.sh" --full --pass t 2>/dev/null)

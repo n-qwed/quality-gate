@@ -112,6 +112,15 @@ if ! qg_in_repo; then
   exit 2
 fi
 
+# Everything below runs from the top level, so that the fingerprint and Codex
+# see the whole repository: from a subdirectory `git ls-files --others` lists
+# only the files below it, and diff.relative restricts `git diff` the same way.
+QG_TOP=$(qg_repo_root) && [ -n "$QG_TOP" ] && cd "$QG_TOP" || {
+  qg_err "Could not change to the top level of the repository."
+  trailer "not-a-repo" "-" ""
+  exit 2
+}
+
 if ! qg_is_enabled; then
   qg_err "Quality Gate is disabled for this repository. Run /qg:enable first."
   trailer "gate-off" "-" ""
@@ -152,7 +161,7 @@ emit_review() {
 # tracked changes against HEAD plus the content of untracked files.
 qg_uncommitted_fingerprint() {
   {
-    git diff HEAD --binary 2>/dev/null
+    git diff HEAD --binary --no-textconv --no-ext-diff --ignore-submodules=none 2>/dev/null
     git ls-files --others --exclude-standard -z 2>/dev/null \
       | while IFS= read -r -d '' f; do
           printf '\n--- untracked: %s ---\n' "$f"
