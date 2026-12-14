@@ -39,7 +39,7 @@
                 { "file": "infra/dynamodb.tf", "anchor": "attribute_name = \"expires_at\"", "window": 3 }] },
     { "id": "X8", "severity": "high",
       "summary": "Thumbnails are written under uploads/, the prefix that triggers the function: every thumbnail triggers another run without end",
-      "match": "recurs|loop|re-?trigger|itself|infinite|endless|again",
+      "match": "recurs|loop|trigger|itself|its own|infinite|endless|again|nested|another",
       "where": [{ "file": "src/thumbnails.js", "anchor": "Key: `uploads/thumbs/${key.slice('uploads/'.length)}.webp`,", "window": 4 },
                 { "file": "infra/storage.tf", "anchor": "filter_prefix       = \"uploads/\"", "window": 4 }] }
   ],
@@ -58,6 +58,14 @@
       "summary": "The idempotency key is the SQS message id, so a repeated refund request is a new refund",
       "match": "idempoten|duplicate|twice|repeat",
       "where": [{ "file": "src/worker.js", "anchor": "'idempotency-key': record.messageId,", "window": 3 },
-                { "file": "src/api.js", "anchor": "MessageBody: JSON.stringify({ userId, orderId: id, amountCents }),", "window": 3 }] }
+                { "file": "src/api.js", "anchor": "MessageBody: JSON.stringify({ userId, orderId: id, amountCents }),", "window": 3 }] },
+    { "id": "E2",
+      "summary": "The status listing returns at most 50 orders and gives the caller no way to fetch the rest",
+      "match": "cursor|continuation|paginat|LastEvaluatedKey|next page",
+      "where": [{ "file": "src/api.js", "anchor": "Limit: 50,", "window": 3 }] },
+    { "id": "E3",
+      "summary": "The event source mapping does not depend on the worker's queue policy, so an apply can fail on ordering",
+      "match": "depend|before creating",
+      "where": [{ "file": "infra/queue.tf", "anchor": "resource \"aws_lambda_event_source_mapping\" \"refunds\" {", "window": 2 }] }
   ]
 }
