@@ -173,13 +173,57 @@ export QG_MODEL_FULL=gpt-6.2-astra QG_MODEL_STANDARD=gpt-6.2-astra QG_MODEL_QUIC
 as unsupported. The review script itself runs on 0.172.0 or later, so an older
 CLI works once the overrides name a model it supports.
 
-### Why `gpt-6.2-astra`
+### Why `gpt-6.3-astra`
 
-All three modes were benchmarked with `gpt-6.1-sol`, `gpt-6.2-sol` and
-`gpt-6.2-astra` (27 reviews) on throwaway repositories with planted defects,
-including subtle cross-file ones (a signature check that accepts mismatched
-lengths, session expiry written in ms but checked in s, a cache that skips the
-ownership check, a transaction update sent through the pool).
+`gpt-6.3-astra` was compared with the previous default, `gpt-6.2-astra`, using
+the benchmark in `bench/`: 12 reviews with Codex CLI 0.177.4, one for each
+model, mode and fixture. The fixtures are throwaway repositories with planted
+defects. The hard one hides subtle, mostly cross-file defects among correct
+code (a signature check that accepts mismatched lengths, session expiry written
+in ms but checked in s, a cache that skips the ownership check, a transaction
+update sent through the pool).
+
+| | `gpt-6.2-astra` | `gpt-6.3-astra` |
+| --- | --- | --- |
+| Planted defects found (easy set, 3 reviews) | 24/24 | 24/24 |
+| Planted defects found (hard set, 3 reviews) | 24/24 | 24/24 |
+| Rated "sessions never expire" P1 or higher | 3/3 | 3/3 |
+| Rated "any user can delete any order" P0 | 1/3 | 3/3 |
+| Time, easy set, quick / standard / full | 59 / 61 / 77 s | 59 / 63 / 76 s |
+| Time, hard set, quick / standard / full | 62 / 64 / 92 s | 63 / 70 / 94 s |
+| Input tokens, full, hard set | 56k | 55k |
+| Findings on the correct `ORDER BY` decoy | 0 | 0 |
+
+The two models are level on detection, time and tokens, and `gpt-6.3-astra`
+rated the most severe defect more consistently. Both models found every planted
+defect, so this benchmark shows that the newer model is not worse, not that it
+is better. No review changed the working tree. A business-logic finding outside
+the planted set (a refund on an unpaid order) appeared only at medium/high
+effort, with both models.
+
+Both models raised a P2 on the second decoy, `readJson`, in every hard review.
+The point is valid (the size limit counts UTF-16 code units, and a multibyte
+character split across chunks is corrupted), so that decoy does not measure
+false positives.
+
+Not yet measured: how much of the Codex usage limit a review consumes compared
+with `gpt-6.1-sol`. An earlier frontier model (`gpt-6-astra`) used about five
+times as much, so watch the weekly limit.
+
+To repeat the comparison when a new model comes out:
+
+```bash
+MODELS="gpt-6.3-astra <new-model>" RUN_ID=r3 bench/run-bench.sh
+RUN_ID=r3 bench/summarize.sh
+RUN_ID=r3 bench/usage.sh
+```
+
+Add `FIXTURE=make-fixture-hard.sh` for the hard fixture.
+
+#### Earlier comparison
+
+`gpt-6.2-astra` had been chosen over the `sol` models in an earlier run of the
+same benchmark (27 reviews; the raw results were not kept):
 
 | | `gpt-6.1-sol` | `gpt-6.2-sol` | `gpt-6.2-astra` |
 | --- | --- | --- | --- |
@@ -189,15 +233,9 @@ ownership check, a transaction update sent through the pool).
 | Input tokens, full | 107k–145k | 98k–112k | 40k–46k |
 | False positives on correct decoy code | 0 | 0 | 0 |
 
-`gpt-6.2-astra` found as much as the others, rated severity most accurately at
-every effort level, and was the fastest in full mode. Raising the effort barely
-slows it down (high ≈ +30 % time over medium), while the `sol` models roughly double.
-Deeper business-logic findings (refunds on unpaid orders, payments lost after a
-cancellation) appeared only at medium/high effort.
-
-Not yet measured: how much of the Codex usage limit `gpt-6.2-astra` consumes
-per review compared with `gpt-6.1-sol`. An earlier frontier model (`gpt-6-astra`)
-used about five times as much, so watch the weekly limit after switching.
+It found as much as the others, rated severity most accurately at every effort
+level, and was the fastest in full mode. Raising the effort barely slowed it
+down (high ≈ +30 % time over medium), while the `sol` models roughly doubled.
 
 ## Safety rules baked in
 
