@@ -458,7 +458,7 @@ if [ "${#wrapper_dirs[@]}" -gt 0 ]; then
   candidates=("${wrapper_dirs[@]}")
   [ "$uncertain" -eq 1 ] && candidates=("${candidates[@]}" "${visited[@]}")
   if enabled_among "${candidates[@]}" >/dev/null; then
-    emit allow "Quality Gate: reviewed-commit wrapper (approval is verified by the script itself)."
+    emit allow "Quality Gate: reviewed-commit wrapper (the script itself verifies the approval, or with --docs-only that only documentation is staged)."
   fi
 fi
 

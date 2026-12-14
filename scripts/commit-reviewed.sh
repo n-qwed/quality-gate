@@ -14,6 +14,11 @@
 #
 # Optional:
 #   --no-verify        pass through to git commit (only if the repo needs it)
+#   --docs-only        commit without a review or an approval, but only when
+#                      every staged file is documentation (a regular *.md,
+#                      *.markdown, *.rst or *.adoc file that is not an agent
+#                      instruction; see qg_staged_non_docs). Refused when
+#                      anything else is staged.
 #
 # Exit codes: 0 committed, 1 refused/failed, 2 precondition failure.
 
@@ -27,6 +32,7 @@ MSG=""
 MSG_FILE=""
 READ_STDIN=0
 NO_VERIFY=0
+DOCS_ONLY=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -34,7 +40,8 @@ while [ $# -gt 0 ]; do
     -F|--message-file) MSG_FILE="${2:-}"; shift 2 ;;
     --stdin)           READ_STDIN=1; shift ;;
     --no-verify)       NO_VERIFY=1; shift ;;
-    -h|--help)         sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --docs-only)       DOCS_ONLY=1; shift ;;
+    -h|--help)         sed -n '3,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) qg_err "Unknown argument: $1"; exit 2 ;;
   esac
 done
@@ -58,6 +65,112 @@ fi
 if [ -z "${MSG//[[:space:]]/}" ]; then
   qg_err "A commit message is required (-m, -F <file>, or --stdin)."
   exit 2
+fi
+
+# --- documentation-only check -------------------------------------------------
+# Sets QG_STAGED_COUNT to the number of staged paths and QG_NON_DOCS to the
+# staged paths that are NOT plain documentation (one per line, indented).
+#
+# Documentation is a regular, non-executable file named *.md, *.markdown, *.rst
+# or *.adoc (any case). Markdown that instructs an agent is code, so these are
+# not documentation: CLAUDE.md, CLAUDE.local.md, AGENTS.md, GEMINI.md, SKILL.md,
+# and anything under a dot-directory (.claude/, .github/, ...) or under a
+# skills/, commands/ or agents/ directory.
+#
+# Renames are split into a deletion and an addition, so renaming a code file to
+# README.md still lists the code file. Submodule changes are always listed.
+qg_staged_non_docs() {
+  local meta path old new status lower doc
+  QG_STAGED_COUNT=0
+  QG_NON_DOCS=""
+  while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+    QG_STAGED_COUNT=$((QG_STAGED_COUNT + 1))
+    # meta = ":<old mode> <new mode> <old sha> <new sha> <status>"
+    read -r old new _ _ status <<EOF
+$meta
+EOF
+    old="${old#:}"
+    doc=1
+    case "$status" in A|M|D) ;; *) doc=0 ;; esac
+    case "$old" in 100644|000000) ;; *) doc=0 ;; esac
+    case "$new" in 100644|000000) ;; *) doc=0 ;; esac
+    lower=$(printf '%s' "$path" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+    case "/$lower" in
+      */.*/*|*/skills/*|*/commands/*|*/agents/*) doc=0 ;;
+    esac
+    case "${lower##*/}" in
+      claude.md|claude.local.md|agents.md|gemini.md|skill.md) doc=0 ;;
+      *.md|*.markdown|*.rst|*.adoc) ;;
+      *) doc=0 ;;
+    esac
+    [ "$doc" -eq 1 ] || QG_NON_DOCS="${QG_NON_DOCS}  ${path}"$'\n'
+  done < <(git diff --cached --raw --no-renames --ignore-submodules=none -z)
+}
+
+# --- commit ------------------------------------------------------------------
+# qg_commit_and_exit reviewed|docs-only
+qg_commit_and_exit() {
+  local kind="$1" tmp_msg rc new_sha new_sha_full
+  local -a git_args
+  tmp_msg=$(mktemp "${TMPDIR:-/tmp}/qg-commit-msg.XXXXXX") || { qg_err "mktemp failed."; exit 1; }
+  printf '%s\n' "$MSG" > "$tmp_msg"
+
+  git_args=(commit -F "$tmp_msg" --cleanup=strip)
+  [ "$NO_VERIFY" -eq 1 ] && git_args+=(--no-verify)
+
+  if git "${git_args[@]}"; then
+    new_sha=$(git rev-parse --short HEAD 2>/dev/null)
+    new_sha_full=$(git rev-parse HEAD 2>/dev/null)
+    rm -f "$tmp_msg"
+    # Approval is single-use, and HEAD has moved: any approval is stale now.
+    qg_remove_approval
+    if [ "$kind" = "docs-only" ]; then
+      printf '\nDocumentation-only commit created.\n'
+    else
+      printf '\nReviewed commit created.\n'
+    fi
+    printf '  SHA:     %s\n' "$new_sha"
+    printf '  Full:    %s\n' "$new_sha_full"
+    printf '  Message: %s\n' "$(printf '%s' "$MSG" | head -n1)"
+    if [ "$kind" = "docs-only" ]; then
+      printf '  Codex review: skipped (documentation only).\n'
+    else
+      printf '  Approval marker consumed.\n'
+    fi
+    exit 0
+  else
+    rc=$?
+    rm -f "$tmp_msg"
+    if [ "$kind" = "docs-only" ]; then
+      qg_err "git commit failed (exit ${rc}). Nothing was committed."
+    else
+      qg_err "git commit failed (exit ${rc}). Invalidating the Quality Gate approval so it cannot be reused."
+      qg_remove_approval
+      qg_err "Re-run /qg:gate after resolving the failure."
+    fi
+    exit 1
+  fi
+}
+
+# --- documentation-only path: no review, no approval --------------------------
+if [ "$DOCS_ONLY" -eq 1 ]; then
+  qg_staged_non_docs
+  if [ "$QG_STAGED_COUNT" -eq 0 ]; then
+    qg_err "Nothing is staged. Refusing to create an empty commit."
+    exit 1
+  fi
+  if [ -n "$QG_NON_DOCS" ]; then
+    {
+      printf 'ERROR: --docs-only refused: the staged changes are not documentation only.\n\n'
+      printf 'Not documentation:\n%s\n' "$QG_NON_DOCS"
+      printf 'Documentation is a regular *.md, *.markdown, *.rst or *.adoc file. Agent\n'
+      printf 'instructions are code: CLAUDE.md, AGENTS.md, GEMINI.md, SKILL.md, and files\n'
+      printf 'under a dot-directory or under skills/, commands/ or agents/.\n\n'
+      printf 'Nothing was committed. Run /qg:gate to review the staged changes.\n'
+    } >&2
+    exit 1
+  fi
+  qg_commit_and_exit docs-only
 fi
 
 # --- 2. approval marker must exist ------------------------------------------
@@ -116,30 +229,4 @@ MSGX
   exit 1
 fi
 
-# --- commit ------------------------------------------------------------------
-TMP_MSG=$(mktemp "${TMPDIR:-/tmp}/qg-commit-msg.XXXXXX") || { qg_err "mktemp failed."; exit 1; }
-printf '%s\n' "$MSG" > "$TMP_MSG"
-
-GIT_ARGS=(commit -F "$TMP_MSG" --cleanup=strip)
-[ "$NO_VERIFY" -eq 1 ] && GIT_ARGS+=(--no-verify)
-
-if git "${GIT_ARGS[@]}"; then
-  NEW_SHA=$(git rev-parse --short HEAD 2>/dev/null)
-  NEW_SHA_FULL=$(git rev-parse HEAD 2>/dev/null)
-  rm -f "$TMP_MSG"
-  # Approval is single-use.
-  qg_remove_approval
-  printf '\nReviewed commit created.\n'
-  printf '  SHA:     %s\n' "$NEW_SHA"
-  printf '  Full:    %s\n' "$NEW_SHA_FULL"
-  printf '  Message: %s\n' "$(printf '%s' "$MSG" | head -n1)"
-  printf '  Approval marker consumed.\n'
-  exit 0
-else
-  RC=$?
-  rm -f "$TMP_MSG"
-  qg_err "git commit failed (exit ${RC}). Invalidating the Quality Gate approval so it cannot be reused."
-  qg_remove_approval
-  qg_err "Re-run /qg:gate after resolving the failure."
-  exit 1
-fi
+qg_commit_and_exit reviewed

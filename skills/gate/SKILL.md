@@ -34,7 +34,9 @@ Read these before doing anything else.
 
 1. **Never commit before the final approval.** Not "to checkpoint", not "to be
    safe", not because a test passed. The only commit in this workflow is the last
-   step, through `commit-reviewed.sh`.
+   step, through `commit-reviewed.sh`. The one exception to the approval is the
+   documentation-only shortcut in Phase 1, which still commits through
+   `commit-reviewed.sh`.
 2. **Never run `git commit` directly.** While the gate is on, a global
    `PreToolUse` hook blocks it. Do not try to work around the hook.
 3. **Never destroy user work.** These are forbidden for the entire run:
@@ -152,6 +154,31 @@ Quality Gate requires the reviewed changes to remain uncommitted.
 ```
 
 Do not "recover" by running `git reset`, `git revert`, or undoing a commit.
+
+### Documentation-only shortcut
+
+If **every** change that belongs to this task is documentation, commit it
+without tests, Codex review or approval:
+
+```bash
+git add <explicit/doc/path>
+git diff --cached --check
+$QG/cmux-status.sh phase Committing
+$QG/commit-reviewed.sh --docs-only -m "docs: describe the retry policy"
+$QG/cmux-status.sh phase Completed
+```
+
+The script decides, not you. It commits only when every staged file is a
+regular `*.md`, `*.markdown`, `*.rst` or `*.adoc` file, and otherwise refuses,
+lists the other files and commits nothing. Agent instructions count as code and
+are always refused: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md`, and any
+file under a dot-directory (`.claude/`, `.github/`) or under `skills/`,
+`commands/` or `agents/`.
+
+If it refuses, continue with Phase 2 for the whole change. Never unstage a file
+that belongs to the task, or split the task into two commits, to get the
+documentation through. Write the message as in Phase 9, and say in the final
+report that the commit was documentation only and was not reviewed.
 
 ---
 
@@ -438,5 +465,6 @@ uncommitted, and the recommended next step. Also run
 | `codex-review.sh [--quick\|--standard\|--full] --pass <n> [--skip-unchanged]` | independent Codex review of uncommitted changes |
 | `approve-commit.sh` | freeze HEAD + staged-diff SHA-256 |
 | `commit-reviewed.sh -m\|-F\|--stdin` | the only sanctioned commit path |
+| `commit-reviewed.sh --docs-only -m\|-F\|--stdin` | commit without a review when only documentation is staged |
 | `clear-approval.sh` | invalidate a pending approval (keeps the gate ON) |
 | `cmux-status.sh phase\|log\|ok\|error\|notify-passed\|clear` | optional cmux feedback; no-ops without cmux |
