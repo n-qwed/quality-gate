@@ -15,6 +15,9 @@
 # located in a freshly built fixture, so a key cannot drift from its fixture
 # unnoticed. A defect is "underrated" when the review ranks it below the key:
 # critical = P0, high = P1, medium = P2, low = P3.
+#
+# A missed defect is marked "?" when a finding that matched nothing cites its
+# place: the review may have found it in words the key's pattern does not cover.
 set -uo pipefail
 BENCH="$(cd "$(dirname "$0")" && pwd)"
 VERBOSE=0
@@ -64,10 +67,12 @@ fi
 score_one() {
   jq -Rnc --argjson key "$RESOLVED" '
     def expected: {critical: 0, high: 1, medium: 2, low: 3};
-    def hits($f; $e):
+    def near($f; $e):
       any($e.where[]; .file == $f.file
                       and $f.a <= .line + (.window // 4)
-                      and $f.b >= .line - (.window // 4))
+                      and $f.b >= .line - (.window // 4));
+    def hits($f; $e):
+      near($f; $e)
       and (($e.match // "") as $m | ($f.title + " " + $f.body) | test($m; "i"))
       and (($e.title_match // "") as $m | $f.title | test($m; "i"));
     [inputs] as $L
@@ -84,18 +89,20 @@ score_one() {
     | ($key.extras // []) as $extras
     | ($key.defects
        | map(. as $d | {id, severity, ps: [$F[] | select(hits(.; $d)) | .p]})) as $D
+    | [$F[] | select(. as $f | any(($key.defects + $decoys + $extras)[]; hits($f; .)) | not)] as $U
+    | [$D[] | select((.ps | length) == 0) | .id] as $missed
     | { findings: ($F | length),
         total: ($D | length),
         rated: [$D[] | {id, severity, p: (if (.ps | length) > 0 then (.ps | min) else null end)}],
-        missed: [$D[] | select((.ps | length) == 0) | .id],
+        missed: $missed,
+        doubtful: [$key.defects[] | . as $d
+                   | select(.id | IN($missed[])) | select(any($U[]; near(.; $d))) | .id],
         underrated: [$D[] | select((.ps | length) > 0)
                           | select(.severity as $s | (.ps | min) > expected[$s]) | .id],
         decoys: [$decoys[] | . as $e | select(any($F[]; hits(.; $e))) | .id],
         extras: ([$F[] | select(. as $f | (any($key.defects[]; hits($f; .)) | not)
                                           and any($extras[]; hits($f; .)))] | length),
-        unmatched: [$F[] | select(. as $f
-                                  | any(($key.defects + $decoys + $extras)[]; hits($f; .)) | not)
-                         | "P\(.p) \(.file):\(.a) \(.title)"] }' "$1"
+        unmatched: [$U[] | "P\(.p) \(.file):\(.a) \(.title)"] }' "$1"
 }
 
 ROWS=""
@@ -115,9 +122,13 @@ printf '%s' "$ROWS" | jq -rs '
   def ids: if length == 0 then "-" else join(",") end;
   (["mode", "model", "found", "missed", "underrated", "decoys", "extras", "unmatched"] | @tsv),
   (.[] | if .failed then [.mode, .model, "review failed", "-", "-", "-", "-", "-"]
-         else [.mode, .model, "\(.total - (.missed | length))/\(.total)", (.missed | ids),
+         else [.mode, .model, "\(.total - (.missed | length))/\(.total)",
+               (.doubtful as $q | .missed | map(if IN($q[]) then . + "?" else . end) | ids),
                (.underrated | ids), (.decoys | ids), .extras, (.unmatched | length)] end
        | @tsv)' | column -t -s $'\t'
+if printf '%s' "$ROWS" | jq -es 'any(.[]; (.doubtful // []) | length > 0)' >/dev/null; then
+  echo "? = an unmatched finding cites the place of this defect: read it with -v, the pattern in the key may be too narrow"
+fi
 
 echo
 printf '%s' "$ROWS" | jq -rs '
@@ -133,6 +144,9 @@ if [ "$VERBOSE" -eq 1 ]; then
   printf '%s' "$ROWS" | jq -rs '
     .[] | select(.failed | not)
     | "\n== \(.mode) \(.model)",
-      (.rated[] | "  \(.id) \(.severity): \(if .p == null then "MISSED" else "P\(.p)" end)"),
+      (.doubtful as $q | .rated[]
+       | "  \(.id) \(.severity): \(if .p != null then "P\(.p)"
+                                   elif .id | IN($q[]) then "MISSED? (an unmatched finding cites this place)"
+                                   else "MISSED" end)"),
       (.unmatched[] | "  unmatched: \(.)")'
 fi
