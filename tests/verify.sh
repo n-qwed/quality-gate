@@ -387,21 +387,24 @@ chk "empty codex output is not a pass"  "$R" "4 empty"
 R=$(QG_STUB_EXIT=3 stub_run --full)
 chk "codex non-zero exit is not a pass" "$R" "5 error"
 
-# A stub that rejects the overrides must trigger the documented plain retry.
+# A CLI that rejects the arguments is a failed review. It must not be retried
+# with fewer arguments: that would drop the read-only sandbox.
 cat > "$STUB_DIR/codex" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >> "$QG_STUB_LOG"
 case "$*" in
-  *sandbox_mode*) printf 'error: unexpected argument\n' >&2; exit 2 ;;
+  *sandbox_mode*) printf "error: unexpected argument '-c' found\n" >&2; exit 2 ;;
 esac
 out=""; prev=""
 for a in "$@"; do if [ "$prev" = "-o" ]; then out="$a"; fi; prev="$a"; done
-[ -n "$out" ] && printf 'Stubbed review after retry.\n' > "$out"
+[ -n "$out" ] && printf 'Stubbed review without a sandbox.\n' > "$out"
 exit 0
 STUB
 chmod +x "$STUB_DIR/codex"
 R=$(stub_run --full)
-chk "config-override rejection falls back and still reviews" "$R" "0 ok"
+chk "rejected arguments fail the review" "$R" "5 error"
+chk "rejected arguments are not retried" "$(wc -l < "$QG_STUB_LOG" | tr -d ' ')" "1"
+grep -q "unexpected argument" "$TMPROOT/stub.err" && ok "rejection reason shown from stderr" || bad "rejection reason missing"
 
 
 printf '\n== 15. live progress during a Codex review ==\n'

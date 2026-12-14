@@ -282,18 +282,11 @@ if [ -n "$LABEL" ]; then
 fi
 CODEX_ARGS+=("${BASE_ARGS[@]}")
 
+# No retry with fewer arguments when the CLI rejects these: a plain retry would
+# drop the read-only sandbox and the pinned model. A rejected invocation is a
+# failed review like any other.
 run_codex "${CODEX_ARGS[@]}"
 CODEX_RC=$?
-
-# A CLI that rejects the overrides still has to produce a review; retry plain.
-if [ "$CODEX_RC" -ne 0 ] && [ "$CODEX_RC" -ne 124 ] \
-   && grep -qEi 'unexpected argument|invalid value|unknown field|failed to parse|unrecognized' "$STDERR_FILE" 2>/dev/null; then
-  qg_info "Codex rejected the config overrides; retrying without them (review will run at config defaults)."
-  MODE="full-fallback"
-  MODEL=""
-  run_codex "${BASE_ARGS[@]}"
-  CODEX_RC=$?
-fi
 
 # --- assemble the review text ------------------------------------------------
 : > "$REVIEW_FILE"
