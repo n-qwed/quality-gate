@@ -3,6 +3,11 @@
 # that contains seeded defects. Usage: make-fixture.sh <dest-dir>
 set -euo pipefail
 D="$1"
+# The destination is replaced, so only ever replace an earlier fixture.
+if [ -e "$D" ] && ! grep -qs '"name": "orders-service"' "$D/package.json"; then
+  echo "Refusing to replace $D: it is not a benchmark fixture." >&2
+  exit 1
+fi
 rm -rf "$D"
 mkdir -p "$D/src"
 git -C "$D" init -q -b main
