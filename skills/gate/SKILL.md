@@ -226,10 +226,17 @@ the whole point is an independent reviewer.
 Codex reviews staged, unstaged, and untracked changes together. Codex never
 edits files; all fixes are yours.
 
-A review blocks for minutes with no terminal output. While it runs, the script
-keeps a cmux pill updated with the elapsed time and what Codex is currently
-doing, and clears it when the call returns — so do not add your own progress
-chatter around it, and do not assume a long silence means it hung.
+A review blocks for minutes with no terminal output, and may run up to the
+mode's timeout (2400 / 900 / 300 s). The Bash tool waits 2 minutes by default
+and 10 at most, so start every `codex-review.sh` call with
+`run_in_background: true` and wait for the completion notification, then read
+the trailer from its output. Do not poll it, do not sleep-loop, and never start
+a second review while one is still running.
+
+While it runs, the script keeps a cmux pill updated with the elapsed time and
+what Codex is currently doing, and clears it when the call returns — so do not
+add your own progress chatter around it, and do not assume a long silence means
+it hung.
 
 ---
 
