@@ -331,7 +331,7 @@ grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "full: 'unbound variable' 
 grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "full: read-only sandbox passed"   || bad "full: sandbox flag missing"
 grep -q 'approval_policy="never"' "$QG_STUB_LOG"       && ok "full: approval_policy=never"      || bad "full: approval flag missing"
 grep -q 'model_reasoning_effort="high"' "$QG_STUB_LOG" && ok "full: forces reasoning effort high" || bad "full: effort not high"
-grep -q -- ' -m gpt-6.2-astra' "$QG_STUB_LOG"          && ok "full: pins model gpt-6.2-astra"        || bad "full: model not gpt-6.2-astra"
+grep -q -- ' -m gpt-6.3-astra' "$QG_STUB_LOG"          && ok "full: pins model gpt-6.3-astra"        || bad "full: model not gpt-6.3-astra"
 grep -q 'mcp_servers' "$QG_STUB_LOG"                   && bad "full: must NOT disable MCP servers" || ok "full: keeps MCP servers"
 grep -q -- '--disable plugins' "$QG_STUB_LOG"          && bad "full: must NOT disable plugins"     || ok "full: keeps plugins"
 grep -q ' review --uncommitted ' "$QG_STUB_LOG"        && ok "full: reviews uncommitted changes" || bad "full: wrong codex subcommand"
@@ -341,7 +341,7 @@ chk "quick: exit + status"             "$R" "0 ok"
 grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "quick: 'unbound variable' in stderr" \
                                                || ok "quick: no 'unbound variable'"
 grep -q 'model_reasoning_effort="low"' "$QG_STUB_LOG"  && ok "quick: forces reasoning effort low" || bad "quick: effort not lowered"
-grep -q -- ' -m gpt-6.2-astra' "$QG_STUB_LOG"          && ok "quick: pins model gpt-6.2-astra"       || bad "quick: model not gpt-6.2-astra"
+grep -q -- ' -m gpt-6.3-astra' "$QG_STUB_LOG"          && ok "quick: pins model gpt-6.3-astra"       || bad "quick: model not gpt-6.3-astra"
 grep -q 'mcp_servers.stub-mcp.enabled=false' "$QG_STUB_LOG" && ok "quick: disables each MCP server by name" || bad "quick: MCP not disabled"
 grep -q 'mcp_servers.off-mcp' "$QG_STUB_LOG"           && bad "quick: touched an already-disabled MCP server" || ok "quick: leaves disabled MCP servers alone"
 grep -q 'mcp_servers={}' "$QG_STUB_LOG"                && bad "quick: mcp_servers={} removes nothing" || ok "quick: no ineffective mcp_servers={}"
@@ -353,7 +353,7 @@ chk "standard: exit + status"          "$R" "0 ok"
 grep -q 'unbound variable' "$TMPROOT/stub.err" && bad "standard: 'unbound variable' in stderr" \
                                                || ok "standard: no 'unbound variable'"
 grep -q 'model_reasoning_effort="medium"' "$QG_STUB_LOG" && ok "standard: forces reasoning effort medium" || bad "standard: effort not medium"
-grep -q -- ' -m gpt-6.2-astra' "$QG_STUB_LOG"          && ok "standard: pins model gpt-6.2-astra"    || bad "standard: model not gpt-6.2-astra"
+grep -q -- ' -m gpt-6.3-astra' "$QG_STUB_LOG"          && ok "standard: pins model gpt-6.3-astra"    || bad "standard: model not gpt-6.3-astra"
 grep -q 'mcp_servers.stub-mcp.enabled=false' "$QG_STUB_LOG" && ok "standard: disables each MCP server by name" || bad "standard: MCP not disabled"
 grep -q -- '--disable plugins' "$QG_STUB_LOG"          && ok "standard: disables plugins"         || bad "standard: plugins not disabled"
 grep -q '^exec -s read-only ' "$QG_STUB_LOG"           && ok "standard: keeps read-only sandbox"  || bad "standard: sandbox flag missing"
@@ -380,8 +380,8 @@ grep -q -- ' -m ' "$QG_STUB_LOG"                       && bad "quick: empty QG_M
 chk "quick: trailer reports config model" "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_MODEL=//p')" "config"
 : > "$QG_STUB_LOG"
 out=$(PATH="$STUB_DIR:$PATH" "$QG/codex-review.sh" --standard --pass t 2>/dev/null)
-chk "standard: trailer reports model"   "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_MODEL=//p')" "gpt-6.2-astra"
-grep -q '^Model: gpt-6.2-astra (reasoning effort medium)$' "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_REVIEW_FILE=//p')" \
+chk "standard: trailer reports model"   "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_MODEL=//p')" "gpt-6.3-astra"
+grep -q '^Model: gpt-6.3-astra (reasoning effort medium)$' "$(printf '%s' "$out" | sed -n 's/^QG_CODEX_REVIEW_FILE=//p')" \
   && ok "standard: review header names model and effort" || bad "standard: review header missing model line"
 
 # timeout defaults: full 2400s, standard 900s, quick 300s, --timeout wins over all

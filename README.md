@@ -83,7 +83,7 @@ also installed, it takes precedence and the clone shows as "Not loaded" in the
 
 | | |
 | --- | --- |
-| **Required** | `git`, `jq`, Bash, [Codex CLI](https://github.com/openai/codex) 0.172.0 or later, authenticated |
+| **Required** | `git`, `jq`, Bash, [Codex CLI](https://github.com/openai/codex) 0.177.1 or later, authenticated |
 | **Claude Code** | 2.1.314 or later. Earlier versions do not run the hook for commands started through the Monitor tool, so a commit made that way skips the gate. |
 | **Optional** | [cmux](https://cmux.dev) for sidebar progress and a completion notification — the gate works fine without it |
 | **Platforms** | macOS and Linux. Written for **bash 3.2** (the macOS default), so no GNU coreutils and no bash 4 features: `sha256sum`/`shasum` are auto-detected and a built-in watchdog replaces `timeout`. |
@@ -146,7 +146,7 @@ and linked worktrees get independent state.
 
 | | `/qg:gate` (full) | `/qg:standard` | `/qg:quick` |
 | --- | --- | --- | --- |
-| Codex model | `gpt-6.2-astra` | `gpt-6.2-astra` | `gpt-6.2-astra` |
+| Codex model | `gpt-6.3-astra` | `gpt-6.3-astra` | `gpt-6.3-astra` |
 | Codex reasoning effort | `high` | `medium` | `low` |
 | MCP servers / plugins | loaded | disabled | disabled |
 | Max review passes | 3 | 3 | 2 |
@@ -166,8 +166,12 @@ review only; `config.toml` itself is still read and never modified. To go back
 to the previous default, for example:
 
 ```zsh
-export QG_MODEL_FULL=gpt-6.1-sol QG_MODEL_STANDARD=gpt-6.1-sol QG_MODEL_QUICK=gpt-6.1-sol
+export QG_MODEL_FULL=gpt-6.2-astra QG_MODEL_STANDARD=gpt-6.2-astra QG_MODEL_QUICK=gpt-6.2-astra
 ```
+
+`gpt-6.3-astra` needs Codex CLI 0.177.1 or later: 0.177.0 and older reject it
+as unsupported. The review script itself runs on 0.172.0 or later, so an older
+CLI works once the overrides name a model it supports.
 
 ### Why `gpt-6.2-astra`
 
