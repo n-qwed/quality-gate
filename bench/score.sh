@@ -1,8 +1,10 @@
 #!/bin/bash
 # Scores the reviews of one benchmark run against the answer key of its fixture.
 # Usage: RUN_ID=r1 bench/score.sh [-v]
+#        FIXTURE=make-fixture-auth.sh bench/score.sh -c
 #   -v  also list, for every review, how each defect was rated and which
 #       findings matched nothing in the key (those need a human look)
+#   -c  only check that the key fits its fixture; no results needed
 #
 # The fixture is read from results/<run>/fixture, written by run-bench.sh;
 # FIXTURE=make-fixture-hard.sh overrides it. Its key is answer-key*.json.
@@ -16,11 +18,15 @@
 set -uo pipefail
 BENCH="$(cd "$(dirname "$0")" && pwd)"
 VERBOSE=0
-[ "${1:-}" = "-v" ] && VERBOSE=1
+CHECK_ONLY=0
+case "${1:-}" in
+  -v) VERBOSE=1 ;;
+  -c) CHECK_ONLY=1 ;;
+esac
 OUT="$BENCH/results/${RUN_ID:-r1}"
 FIXTURE="${FIXTURE:-$(cat "$OUT/fixture" 2>/dev/null || echo make-fixture.sh)}"
 KEY="$BENCH/$(printf '%s' "$FIXTURE" | sed -e 's/^make-fixture/answer-key/' -e 's/\.sh$/.json/')"
-[ -f "$OUT/timings.tsv" ] || { echo "No results in $OUT" >&2; exit 1; }
+[ "$CHECK_ONLY" -eq 1 ] || [ -f "$OUT/timings.tsv" ] || { echo "No results in $OUT" >&2; exit 1; }
 [ -f "$KEY" ] || { echo "No answer key $KEY for $FIXTURE" >&2; exit 1; }
 
 REF=$(mktemp -d "${TMPDIR:-/tmp}/qg-bench-score.XXXXXX")
@@ -48,6 +54,11 @@ done < <(jq -r '["defects", "decoys", "extras"][] as $k
 RESOLVED=$(jq -c --arg lines "$ANCHOR_LINES" '
   reduce ($lines | split("\n")[] | select(length > 0) | split("\t")) as $r (.;
     .[$r[0]][$r[1] | tonumber].where[$r[2] | tonumber].line = ($r[3] | tonumber))' "$KEY")
+
+if [ "$CHECK_ONLY" -eq 1 ]; then
+  jq -r '"\(input_filename | sub(".*/"; "")): \(.defects | length) defects, \(.decoys // [] | length) decoys, \(.extras // [] | length) extras; every anchor found once"' "$KEY"
+  exit 0
+fi
 
 # score_one <review output> -> one JSON object
 score_one() {
